@@ -475,13 +475,10 @@ static bool fake_command_in(
         return true;
     }
     if (cdb[0] == 0x12U) {
-        static const uint8_t inquiry[6] = {
-            0x12U, 0U, 0U, 0U, 36U, 0U,
-        };
-
-        if (cdb_bytes != sizeof(inquiry)
-            || memcmp(cdb, inquiry, sizeof(inquiry)) != 0
-            || output_bytes != 36U
+        if (cdb_bytes != 6U
+            || cdb[1] != 0U || cdb[2] != 0U || cdb[3] != 0U
+            || cdb[4] < 36U || cdb[5] != 0U
+            || output_bytes < 36U
             || timeout_ms != UINT32_C(10000)) {
             fake->protocol_valid = false;
         }

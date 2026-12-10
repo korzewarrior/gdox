@@ -90,6 +90,7 @@ def _check_runtime_target(repository: Repository) -> list[str]:
         "gdox_runtime_plan_request",
         "runtime->xemu",
         "runtime->xenia",
+        "runtime->dolphin",
     ):
         found = (
             token in coordinator.text

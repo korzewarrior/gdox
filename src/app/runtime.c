@@ -271,17 +271,11 @@ static void poll_playback(
         physical ? "Disc ready" : "Disc image ready"
     );
     if (exit_code != 0) {
-        const char *backend_name =
-            loop->snapshot.media_backend == GDOX_MEDIA_BACKEND_XENIA
-                ? "Xenia"
-                : loop->snapshot.media_backend == GDOX_MEDIA_BACKEND_DOLPHIN
-                    ? "Dolphin"
-                    : "xemu";
         (void)snprintf(
             loop->snapshot.notice,
             sizeof(loop->snapshot.notice),
             "%s exited with status %d",
-            backend_name,
+            gdox_runtime_playback_backend_name(loop->snapshot.media_backend),
             exit_code
         );
     }

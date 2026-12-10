@@ -1,4 +1,5 @@
 #include "app/runtime_media.h"
+#include "core/nintendo_disc.h"
 
 #include "gdox/disc.h"
 #include "gdox/live.h"
@@ -373,31 +374,23 @@ bool gdox_runtime_media_open_physical(
     } else if (optical.profile == GDOX_OPTICAL_MEDIA_GAMECUBE
         || optical.profile == GDOX_OPTICAL_MEDIA_WII) {
         const bool wii = optical.profile == GDOX_OPTICAL_MEDIA_WII;
-        uint8_t header[0x400];
+        uint8_t header[GDOX_NINTENDO_HEADER_BYTES];
+        gdox_nintendo_disc_info nintendo;
         size_t bytes = 0U;
         if (!gdox_disc_from_source(&whole, &disc, error)
             || !gdox_disc_read_at(&disc, 0U, header, sizeof(header), &bytes, error)) {
             goto cleanup;
         }
         if (bytes != sizeof(header)
-            || memcmp(header + (wii ? 0x18U : 0x1cU),
-                wii ? "\x5d\x1c\x9e\xa3" : "\xc2\x33\x9f\x3d", 4U) != 0) {
+            || !gdox_nintendo_identify_header(header, &nintendo, NULL)
+            || nintendo.kind != (wii ? GDOX_NINTENDO_DISC_WII : GDOX_NINTENDO_DISC_GAMECUBE)) {
             gdox_error_set(error, GDOX_ERROR_INVALID_VOLUME,
                 wii ? "Wii disc header did not validate" : "GameCube disc header did not validate");
             goto cleanup;
         }
         info.platform = wii ? GDOX_MEDIA_PLATFORM_WII : GDOX_MEDIA_PLATFORM_GAMECUBE;
         info.backend = GDOX_MEDIA_BACKEND_DOLPHIN;
-        size_t index = 0U;
-        for (; index + 1U < sizeof(info.title) && index < 0x3e0U
-                && header[0x20U + index] != 0U; ++index) {
-            const uint8_t c = header[0x20U + index];
-            info.title[index] = c >= 0x20U && c < 0x7fU ? (char)c : '?';
-        }
-        info.title[index] = '\0';
-        if (index == 0U) {
-            (void)snprintf(info.title, sizeof(info.title), "%s", wii ? "Wii disc" : "GameCube disc");
-        }
+        (void)snprintf(info.title, sizeof(info.title), "%s", nintendo.title);
     } else if (!xbox_360) {
         if (!gdox_error_is_set(error)) {
             gdox_error_set(
