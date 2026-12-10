@@ -67,6 +67,10 @@ elseif(NOT APPLE AND NOT WIN32)
 endif()
 gdox_enable_c_warnings(gdox_optical)
 
+if(GDOX_BUILD_REMOTE_OPERATOR)
+    target_sources(gdox_optical PRIVATE src/platform/remote_scsi_transport.c)
+endif()
+
 if(GDOX_BUILD_GAMECUBE)
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
         message(FATAL_ERROR "GameCube playback requires Linux SG_IO")

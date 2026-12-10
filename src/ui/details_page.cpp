@@ -1,4 +1,7 @@
 #include "ui/presentation_internal.hpp"
+#include "app/drive_diagnostics.h"
+
+#include "raylib.h"
 
 #include <cstdarg>
 #include <cstdint>
@@ -254,6 +257,25 @@ void draw_details(const gdox_app_snapshot &snapshot)
         status_line("Xbox BIOS", snapshot.flash_ready);
         status_line("Xbox hard disk", snapshot.hdd_ready);
         ImGui::TextColored(muted, "%s", snapshot.xemu_setup);
+    }
+    ImGui::Dummy(ImVec2(0.0F, 14.0F));
+
+    aero::group("Drive diagnostics");
+    ImGui::TextWrapped(
+        "Share a privacy-safe JSON summary of connected drives when asking for help or new drive support."
+    );
+    if (aero::button("Copy drive report")) {
+        char report[16384];
+        if (gdox_drive_report_format(&snapshot, report, sizeof(report))) {
+            ImGui::SetClipboardText(report);
+            set_notice("Drive report copied to clipboard");
+        } else {
+            set_notice("Could not build drive report");
+        }
+    }
+    ImGui::SameLine();
+    if (aero::button("Get drive support")) {
+        OpenURL("https://signalspike.games/tools/gdox/#diagnostics");
     }
     ImGui::Dummy(ImVec2(0.0F, 14.0F));
 

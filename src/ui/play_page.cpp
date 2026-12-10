@@ -1,5 +1,6 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "ui/presentation_internal.hpp"
+#include "app/drive_diagnostics.h"
 #include "ui/cover_art.hpp"
 #include "ui/playback_labels.h"
 
@@ -400,6 +401,25 @@ void draw_play(gdox_app &app, const gdox_app_snapshot &snapshot)
         centered_wrapped_text(setup.message, warning);
         if (centered_link("Open Sources to finish xemu setup")) {
             gdox_app_select_page(&app, GDOX_APP_PAGE_SOURCES);
+        }
+    }
+    {
+        bool has_unsupported_drive = false;
+        for (size_t i = 0U; i < snapshot.optical_device_count; ++i) {
+            if (snapshot.optical_devices[i].device.drive == GDOX_OPTICAL_DRIVE_NONE) {
+                has_unsupported_drive = true;
+                break;
+            }
+        }
+        if (has_unsupported_drive && !disc_is_present(snapshot)) {
+            ImGui::Dummy(ImVec2(0.0F, 3.0F));
+            if (centered_link("Unsupported drive? Copy drive report for support")) {
+                char report[16384];
+                if (gdox_drive_report_format(&snapshot, report, sizeof(report))) {
+                    ImGui::SetClipboardText(report);
+                    set_notice("Drive report copied; share it on Discord or GitHub");
+                }
+            }
         }
     }
     ImGui::Dummy(ImVec2(0.0F, 3.0F));

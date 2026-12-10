@@ -4,6 +4,7 @@
 
 #include "app/background.h"
 #include "app/background_lifecycle.h"
+#include "app/drive_diagnostics.h"
 #if !defined(_WIN32)
 #include "app/termination.h"
 #endif
@@ -584,19 +585,31 @@ int print_version()
     return std::printf("GDOX %s\n", GDOX_VERSION) < 0 ? 1 : 0;
 }
 
-#if defined(_WIN32)
-bool command_line_requests_version(const char *command_line)
+int print_diagnostics()
 {
-    static constexpr char option[] = "--version";
+    char report[16384];
+    gdox_error error;
+
+    if (!gdox_drive_report_collect(report, sizeof(report), &error)) {
+        std::fprintf(stderr, "GDOX: %s\n", gdox_error_message(&error));
+        return 1;
+    }
+    return std::fputs(report, stdout) == EOF ? 1 : 0;
+}
+
+#if defined(_WIN32)
+bool command_line_matches_option(const char *command_line, const char *option)
+{
+    const std::size_t option_len = std::strlen(option);
     const char *cursor = command_line;
 
     while (*cursor == ' ' || *cursor == '\t') {
         ++cursor;
     }
-    if (std::strncmp(cursor, option, sizeof(option) - 1U) != 0) {
+    if (std::strncmp(cursor, option, option_len) != 0) {
         return false;
     }
-    cursor += sizeof(option) - 1U;
+    cursor += option_len;
     while (*cursor == ' ' || *cursor == '\t') {
         ++cursor;
     }
@@ -609,8 +622,11 @@ bool command_line_requests_version(const char *command_line)
 #if defined(_WIN32)
 extern "C" int WinMain(void *, void *, char *command_line, int)
 {
-    if (command_line_requests_version(command_line)) {
+    if (command_line_matches_option(command_line, "--version")) {
         return print_version();
+    }
+    if (command_line_matches_option(command_line, "--diag")) {
+        return print_diagnostics();
     }
     return run_application(
         gdox_background_command_line_requests_hidden(command_line)
@@ -622,6 +638,10 @@ int main(int argument_count, char **arguments)
     if (argument_count == 2
         && std::strcmp(arguments[1], "--version") == 0) {
         return print_version();
+    }
+    if (argument_count == 2
+        && std::strcmp(arguments[1], "--diag") == 0) {
+        return print_diagnostics();
     }
     return run_application(gdox_background_arguments_request_hidden(
         argument_count, arguments
