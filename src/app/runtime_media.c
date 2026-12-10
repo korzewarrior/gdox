@@ -6,6 +6,7 @@
 #include "gdox/source.h"
 #include "gdox/x360.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -213,6 +214,12 @@ static void describe_x360(gdox_runtime_media_info *info)
             "Xbox 360 title %08X",
             info->x360.execution.title_id
         );
+        (void)snprintf(
+            info->media_id,
+            sizeof(info->media_id),
+            "%08X",
+            (unsigned int)info->x360.execution.title_id
+        );
     } else {
         (void)snprintf(info->title, sizeof(info->title), "Xbox 360 disc");
     }
@@ -371,6 +378,9 @@ bool gdox_runtime_media_open_physical(
         info.backend = GDOX_MEDIA_BACKEND_XEMU;
         info.source_sectors = live_info.input_sectors;
         (void)snprintf(info.title, sizeof(info.title), "%s", live_info.title);
+        if (live_info.title_id_present) {
+            (void)snprintf(info.media_id, sizeof(info.media_id), "%08X", (unsigned int)live_info.title_id);
+        }
     } else if (optical.profile == GDOX_OPTICAL_MEDIA_GAMECUBE
         || optical.profile == GDOX_OPTICAL_MEDIA_WII) {
         const bool wii = optical.profile == GDOX_OPTICAL_MEDIA_WII;
@@ -391,6 +401,7 @@ bool gdox_runtime_media_open_physical(
         info.platform = wii ? GDOX_MEDIA_PLATFORM_WII : GDOX_MEDIA_PLATFORM_GAMECUBE;
         info.backend = GDOX_MEDIA_BACKEND_DOLPHIN;
         (void)snprintf(info.title, sizeof(info.title), "%s", nintendo.title);
+        (void)snprintf(info.media_id, sizeof(info.media_id), "%s", nintendo.game_id);
     } else if (!xbox_360) {
         if (!gdox_error_is_set(error)) {
             gdox_error_set(
@@ -521,6 +532,9 @@ bool gdox_runtime_media_open_image(
         (void)snprintf(
             info.title, sizeof(info.title), "%s", image.disc.title
         );
+        if (image.disc.title_id_present) {
+            (void)snprintf(info.media_id, sizeof(info.media_id), "%08X", (unsigned int)image.disc.title_id);
+        }
         identify_media(result, &info);
         if (!start_export(&disc, info.backend, session, error)) {
             goto cleanup;
