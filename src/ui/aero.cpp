@@ -257,7 +257,7 @@ bool button(const char *label, const ImVec2 &size_request, bool is_default)
     const ImGuiStyle &style = ImGui::GetStyle();
     const char *end = visible_end(label);
     const ImVec2 label_size = ImGui::CalcTextSize(label, end);
-    const float fitted = label_size.x + style.FramePadding.x * 2.0F + 8.0F;
+    const float fitted = label_size.x + style.FramePadding.x * 2.0F + 16.0F;
     const ImVec2 size(
         size_request.x < 0.0F
             ? ImGui::GetContentRegionAvail().x

@@ -204,7 +204,7 @@ std::vector<std::string> candidate_urls(
         );
         return {
             std::string("https://raw.githubusercontent.com/xemu-project/xdb/main/titles/")
-                + slug + "/boxart.jpg",
+                + slug + "/cover_front.jpg",
         };
     }
     if (platform == GDOX_MEDIA_PLATFORM_XBOX_360) {
@@ -434,9 +434,50 @@ bool download_url(const std::string &url, const std::string &destination)
 }
 #endif
 
+const char *detect_image_extension(const unsigned char *bytes, std::size_t size)
+{
+    if (size < 8U) {
+        return nullptr;
+    }
+    if (bytes[0] == 0x89U && bytes[1] == 0x50U
+        && bytes[2] == 0x4EU && bytes[3] == 0x47U) {
+        return ".png";
+    }
+    if (bytes[0] == 0xFFU && bytes[1] == 0xD8U && bytes[2] == 0xFFU) {
+        return ".jpg";
+    }
+    return nullptr;
+}
+
 Image load_and_resize(const std::string &path)
 {
-    Image image = LoadImage(path.c_str());
+    FILE *file = std::fopen(path.c_str(), "rb");
+    if (file == nullptr) {
+        return {};
+    }
+    if (std::fseek(file, 0, SEEK_END) != 0) {
+        (void)std::fclose(file);
+        return {};
+    }
+    const long size = std::ftell(file);
+    if (size <= 8L || static_cast<std::size_t>(size) > max_download_bytes
+        || std::fseek(file, 0, SEEK_SET) != 0) {
+        (void)std::fclose(file);
+        return {};
+    }
+    std::vector<unsigned char> bytes(static_cast<std::size_t>(size));
+    const std::size_t read = std::fread(bytes.data(), 1U, bytes.size(), file);
+    (void)std::fclose(file);
+    if (read != bytes.size()) {
+        return {};
+    }
+    const char *extension = detect_image_extension(bytes.data(), bytes.size());
+    if (extension == nullptr) {
+        return {};
+    }
+    Image image = LoadImageFromMemory(
+        extension, bytes.data(), static_cast<int>(bytes.size())
+    );
     if (image.data == nullptr) {
         return {};
     }

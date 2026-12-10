@@ -27,26 +27,15 @@ std::array<char, 192> ui_notice{};
 ImVec2 page_min;
 ImVec2 page_max;
 
-bool draw_header()
+bool draw_header_actions(float row_y, float row_height)
 {
     const char *site_label = "signalspike.games";
     const char *discord_label = "Discord";
     constexpr float link_gap = 7.0F;
     constexpr float quit_width = 75.0F;
-    const ImVec2 origin = ImGui::GetCursorPos();
-    const float right = origin.x + ImGui::GetContentRegionAvail().x;
+    const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
     const float line = ImGui::GetTextLineHeight();
     const float button_height = ImGui::GetFrameHeight();
-    const bool show_brand = !frame::active();
-    float row = button_height;
-
-    if (show_brand) {
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.45F);
-        const ImVec2 brand = ImGui::CalcTextSize("GDOX");
-        ImGui::TextColored(accent, "GDOX");
-        ImGui::PopFont();
-        row = std::max(brand.y, button_height);
-    }
     const float links_width = ImGui::CalcTextSize(site_label).x
         + ImGui::CalcTextSize("|").x
         + ImGui::CalcTextSize(discord_label).x
@@ -54,7 +43,7 @@ bool draw_header()
     const float links_x = right - quit_width - 14.0F - links_width;
 
     ImGui::SetCursorPos(ImVec2(
-        links_x, origin.y + std::floor((row - line) * 0.5F)
+        links_x, row_y + std::floor((row_height - line) * 0.5F)
     ));
     if (aero::link(site_label)) {
         OpenURL("https://signalspike.games/tools/gdox/");
@@ -69,11 +58,23 @@ bool draw_header()
     }
     ImGui::SetCursorPos(ImVec2(
         right - quit_width,
-        origin.y + std::floor((row - button_height) * 0.5F)
+        row_y + std::floor((row_height - button_height) * 0.5F)
     ));
-    const bool quit_requested = aero::button(
-        "Quit", ImVec2(quit_width, 0.0F)
-    );
+    return aero::button("Quit", ImVec2(quit_width, 0.0F));
+}
+
+bool draw_header()
+{
+    const ImVec2 origin = ImGui::GetCursorPos();
+    const float button_height = ImGui::GetFrameHeight();
+
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.45F);
+    const ImVec2 brand = ImGui::CalcTextSize("GDOX");
+    ImGui::TextColored(accent, "GDOX");
+    ImGui::PopFont();
+    const float row = std::max(brand.y, button_height);
+    ImGui::SetCursorPos(origin);
+    const bool quit_requested = draw_header_actions(origin.y, row);
     ImGui::SetCursorPos(ImVec2(origin.x, origin.y + row + 6.0F));
     return quit_requested;
 }
@@ -187,17 +188,36 @@ request draw_root(gdox_app &app, bool gaming_mode)
     const bool root_open = ImGui::Begin("GDOX", nullptr, root_flags);
     ImGui::PopStyleVar(2);
     if (root_open) {
-        if (draw_header()) {
-            result = request::quit;
+        const float tab_height = aero::plain
+            ? ImGui::GetFrameHeight() + 6.0F
+            : ImGui::GetFontSize() + 8.0F;
+        if (frame::active()) {
+            /* When the Aero title bar carries the brand, share one compact
+             * top strip between the tabs on the left and links/Quit on the right. */
+            const ImVec2 strip_origin = ImGui::GetCursorPos();
+            const float strip_height = std::max(
+                tab_height, ImGui::GetFrameHeight() + 4.0F
+            );
+            page_min = ImGui::GetCursorScreenPos() + ImVec2(0.0F, strip_height);
+            page_max = position + size
+                - ImVec2(padding.x, status_height + padding.y - 2.0F);
+            ImGui::SetCursorPos(ImVec2(
+                strip_origin.x, strip_origin.y + strip_height - tab_height
+            ));
+            draw_tabs(app, *snapshot);
+            ImGui::SetCursorPos(strip_origin);
+            if (draw_header_actions(strip_origin.y, strip_height - 4.0F)) {
+                result = request::quit;
+            }
+        } else {
+            if (draw_header()) {
+                result = request::quit;
+            }
+            page_min = ImGui::GetCursorScreenPos() + ImVec2(0.0F, tab_height);
+            page_max = position + size
+                - ImVec2(padding.x, status_height + padding.y - 2.0F);
+            draw_tabs(app, *snapshot);
         }
-        page_min = ImGui::GetCursorScreenPos() + ImVec2(
-            0.0F,
-            aero::plain ? ImGui::GetFrameHeight() + 6.0F
-                        : ImGui::GetFontSize() + 8.0F
-        );
-        page_max = position + size
-            - ImVec2(padding.x, status_height + padding.y - 2.0F);
-        draw_tabs(app, *snapshot);
         switch (snapshot->page) {
             case GDOX_APP_PAGE_PLAY:
                 draw_play(app, *snapshot);

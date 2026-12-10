@@ -4,8 +4,8 @@
 #include "imgui.h"
 
 /* The Windows 7 Aero window frame GDOX draws for itself on Linux and Windows,
- * so that it looks the same everywhere. Aerode already frames its windows
- * that way, and GDOX_NATIVE_FRAME=1 keeps the desktop's own frame. */
+ * so that it looks the same everywhere. Setting GDOX_NATIVE_FRAME=1 keeps the
+ * desktop's own frame. */
 namespace gdox::ui::frame {
 
 /* raylib window flags to add before InitWindow(). */

@@ -1,5 +1,7 @@
 #if defined(__linux__)
 #define _GNU_SOURCE
+#elif defined(__APPLE__)
+#define _DARWIN_C_SOURCE
 #else
 #define _POSIX_C_SOURCE 200809L
 #endif

@@ -38,6 +38,21 @@ static void close_invalid_media_session(
     }
 }
 
+static bool debug_reads_enabled(void)
+{
+#if defined(_MSC_VER)
+    char *value = NULL;
+    size_t length = 0U;
+    bool enabled = _dupenv_s(&value, &length, "GDOX_DEBUG_READS") == 0
+        && value != NULL && value[0] != '\0';
+    free(value);
+    return enabled;
+#else
+    const char *value = getenv("GDOX_DEBUG_READS");
+    return value != NULL && value[0] != '\0';
+#endif
+}
+
 bool gdox_runtime_session_refresh_read_stats(
     gdox_runtime *runtime,
     gdox_runtime_snapshot *snapshot,
@@ -73,7 +88,7 @@ bool gdox_runtime_session_refresh_read_stats(
     snapshot->physical_read_bytes = stats.bytes;
     snapshot->physical_last_lba = stats.last_lba;
     snapshot->nbd_read_stats = read_stats;
-    if (physical_changed && getenv("GDOX_DEBUG_READS") != NULL) {
+    if (physical_changed && debug_reads_enabled()) {
         (void)fprintf(
             stderr,
             "GDOX: physical optical reads: commands=%" PRIu64
