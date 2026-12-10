@@ -20,6 +20,8 @@
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
+#define NOGDI
+#define NOUSER
 #include <windows.h>
 #include <winhttp.h>
 #else
@@ -276,7 +278,7 @@ bool download_url(const std::string &url, const std::string &destination)
     }
 
     HINTERNET session = WinHttpOpen(
-        L"GDOX/" GDOX_VERSION,
+        L"GDOX",
         WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
         WINHTTP_NO_PROXY_NAME,
         WINHTTP_NO_PROXY_BYPASS,
