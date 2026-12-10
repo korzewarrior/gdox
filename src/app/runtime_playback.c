@@ -25,6 +25,14 @@ static bool owner_has_process(const gdox_runtime *runtime)
     return false;
 }
 
+static bool any_process_owned(const gdox_runtime *runtime)
+{
+    return runtime != NULL
+        && (runtime->xemu != NULL
+            || runtime->xenia != NULL
+            || runtime->dolphin != NULL);
+}
+
 static void destroy_owned_process(gdox_runtime *runtime)
 {
     switch (runtime->playback_owner) {
@@ -37,7 +45,10 @@ static void destroy_owned_process(gdox_runtime *runtime)
             runtime->xenia = NULL;
             break;
         case GDOX_RUNTIME_PLAYBACK_DOLPHIN:
-            return; /* Consumed by gdox_runtime_dolphin_stop/poll. */
+            if (runtime->dolphin != NULL) {
+                return; /* Still owned until gdox_runtime_dolphin_stop succeeds. */
+            }
+            break;
         case GDOX_RUNTIME_PLAYBACK_NONE:
             break;
     }
@@ -59,7 +70,7 @@ bool gdox_runtime_playback_running(const gdox_runtime *runtime)
         return false;
     }
     if (runtime->playback_owner == GDOX_RUNTIME_PLAYBACK_NONE) {
-        return runtime->xemu != NULL || runtime->xenia != NULL;
+        return any_process_owned(runtime);
     }
     return owner_has_process(runtime);
 }
@@ -139,7 +150,7 @@ bool gdox_runtime_playback_start(
         return false;
     }
     if (runtime->playback_owner != GDOX_RUNTIME_PLAYBACK_NONE
-        || runtime->xemu != NULL || runtime->xenia != NULL) {
+        || any_process_owned(runtime)) {
         gdox_error_set(
             error,
             GDOX_ERROR_INVALID_ARGUMENT,
@@ -278,7 +289,7 @@ bool gdox_runtime_playback_stop(
         return false;
     }
     if (runtime->playback_owner == GDOX_RUNTIME_PLAYBACK_NONE) {
-        if (runtime->xemu != NULL || runtime->xenia != NULL || runtime->dolphin != NULL) {
+        if (any_process_owned(runtime)) {
             set_missing_process_error(error);
             return false;
         }
@@ -387,7 +398,7 @@ bool gdox_runtime_playback_shutdown(
         return false;
     }
     if (runtime->playback_owner == GDOX_RUNTIME_PLAYBACK_NONE) {
-        if (runtime->xemu != NULL || runtime->xenia != NULL) {
+        if (any_process_owned(runtime)) {
             set_missing_process_error(error);
             return false;
         }
@@ -412,7 +423,7 @@ bool gdox_runtime_playback_shutdown(
     }
     if (!stopped) {
         if (gdox_error_is_set(&stop_error)) {
-            *error = stop_error;
+            gdox_error_copy(error, &stop_error);
         } else {
             gdox_error_set(
                 error,

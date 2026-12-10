@@ -200,7 +200,7 @@ cleanup:
     gdox_xdvdfs_directory_cache_destroy(&directory_cache);
     if (gdox_disc_is_valid(&disc)
         && !gdox_disc_close(&disc, &cleanup_error)) {
-        *error = cleanup_error;
+        gdox_error_copy(error, &cleanup_error);
         success = false;
         cleanup_failed = true;
         if (gdox_disc_is_valid(&disc)) {
@@ -214,7 +214,7 @@ cleanup:
         || !close_source(&prepared, &cleanup_error)
         || !close_source(&directory_cached, &cleanup_error)
         || !close_source(&partition, &cleanup_error)) {
-        *error = cleanup_error;
+        gdox_error_copy(error, &cleanup_error);
         success = false;
         cleanup_failed = true;
     }

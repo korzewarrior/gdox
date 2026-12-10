@@ -7,6 +7,7 @@
 
 #include <inttypes.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static bool current_auto_start(gdox_runtime *runtime)
@@ -31,9 +32,9 @@ static void close_invalid_media_session(
 
     gdox_error_set(&invalid_error, GDOX_ERROR_INTERNAL, message);
     if (!gdox_runtime_media_close(&runtime->media, &cleanup_error)) {
-        *error = cleanup_error;
+        gdox_error_copy(error, &cleanup_error);
     } else {
-        *error = invalid_error;
+        gdox_error_copy(error, &invalid_error);
     }
 }
 
@@ -72,7 +73,7 @@ bool gdox_runtime_session_refresh_read_stats(
     snapshot->physical_read_bytes = stats.bytes;
     snapshot->physical_last_lba = stats.last_lba;
     snapshot->nbd_read_stats = read_stats;
-    if (physical_changed) {
+    if (physical_changed && getenv("GDOX_DEBUG_READS") != NULL) {
         (void)fprintf(
             stderr,
             "GDOX: physical optical reads: commands=%" PRIu64

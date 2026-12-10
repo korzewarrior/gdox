@@ -16,6 +16,7 @@ extern "C" {
 typedef struct gdox_app {
     gdox_app_snapshot snapshot;
     struct gdox_runtime *runtime;
+    uint64_t snapshot_generation;
     gdox_host_profile host_profile;
 } gdox_app;
 

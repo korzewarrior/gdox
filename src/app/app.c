@@ -50,8 +50,11 @@ void gdox_app_tick(gdox_app *app)
     if (app == NULL || app->runtime == NULL) {
         return;
     }
-    gdox_runtime_copy_snapshot(app->runtime, &app->snapshot);
-    app->snapshot.page = page;
+    if (gdox_runtime_copy_snapshot_if_changed(
+            app->runtime, &app->snapshot_generation, &app->snapshot
+        )) {
+        app->snapshot.page = page;
+    }
 }
 bool gdox_app_shutdown(gdox_app *app, gdox_error *error)
 {
@@ -83,7 +86,7 @@ bool gdox_app_shutdown(gdox_app *app, gdox_error *error)
         gdox_app_copy(
             app->snapshot.notice,
             sizeof(app->snapshot.notice),
-            error->message
+            gdox_error_message(error)
         );
     }
     return false;

@@ -139,8 +139,11 @@ int main(void)
     CHECK(gdox_dolphin_stop(&owner, &error) && owner == NULL);
 
     reset(); spawn_error = ENOENT;
-    CHECK(!launch(&owner, &error) && owner != NULL);
-    CHECK(gdox_dolphin_stop(&owner, &error) && closes == 1U && signals == 0U);
+    CHECK(!launch(&owner, &error) && owner == NULL && closes == 1U && signals == 0U);
+    reset(); spawn_error = ENOENT; bridge_close_ok = false;
+    CHECK(!launch(&owner, &error) && owner != NULL && closes == 1U);
+    bridge_close_ok = true;
+    CHECK(gdox_dolphin_stop(&owner, &error) && owner == NULL && closes == 2U && signals == 0U);
 
     reset(); CHECK(launch(&owner, &error)); child_alive = false; child_status = 7 << 8;
     CHECK(gdox_dolphin_poll(owner, &running, &code, &error) && !running && code == 7);

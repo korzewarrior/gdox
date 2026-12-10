@@ -40,6 +40,7 @@ typedef struct ad7701h {
     uint8_t video[GDOX_LOGICAL_SECTOR_BYTES];
     atomic_bool aborted;
     atomic_uint_fast64_t commands, sectors, last_lba;
+    uint8_t read_retries;
     bool dirty, faulted, prepared;
 } ad7701h;
 
@@ -234,7 +235,6 @@ static bool read_sectors(void *raw, uint64_t lba, uint32_t blocks,
     uint8_t *output, size_t bytes, gdox_error *error)
 {
     ad7701h *context = raw;
-    uint8_t state[4];
     bool success = false;
     if (!gdox_source_validate_read(GDOX_XGD1_TOTAL_SECTORS, lba, blocks, bytes, error)) return false;
     if (!gdox_mutex_lock(&context->mutex)) {
@@ -247,17 +247,26 @@ static bool read_sectors(void *raw, uint64_t lba, uint32_t blocks,
         (void)reject(error, "AD-7701H source must be closed before further reads");
         goto done;
     }
-    if (!read_ram(context, GEOMETRY_ADDRESS, state, error)) goto done;
-    if (memcmp(state, game_geometry, sizeof(state)) != 0) {
-        (void)reject(error, "AD-7701H media geometry changed");
-        goto done;
-    }
     while (blocks != 0U) {
         const uint32_t count = blocks < MAX_BLOCKS ? blocks : MAX_BLOCKS;
-        bool read;
-        if (cancelled(context, error)) goto done;
-        read = read_game(context, (uint32_t)lba, count, output, error);
-        if (cancelled(context, error) || !read) goto done;
+        uint8_t attempt = 0U;
+        bool read = false;
+        for (;;) {
+            if (cancelled(context, error)) goto done;
+            read = read_game(context, (uint32_t)lba, count, output, error);
+            if (cancelled(context, error)) goto done;
+            if (read) break;
+            if (attempt >= context->read_retries) goto done;
+            /* Only retry if the drive still holds the active game geometry. */
+            uint8_t state[4];
+            gdox_error probe_error;
+            if (!read_ram(context, GEOMETRY_ADDRESS, state, &probe_error)
+                || memcmp(state, game_geometry, sizeof(state)) != 0) {
+                (void)reject(error, "AD-7701H media geometry changed");
+                goto done;
+            }
+            ++attempt;
+        }
         lba += count;
         blocks -= count;
         output += (size_t)count * GDOX_LOGICAL_SECTOR_BYTES;
@@ -314,10 +323,13 @@ static bool prepare_close(void *raw, gdox_error *error)
 {
     ad7701h *context = raw;
     bool success;
-    if (context->prepared) return true;
     if (!gdox_mutex_lock(&context->mutex)) {
         gdox_error_set(error, GDOX_ERROR_INTERNAL, "could not lock AD-7701H for restoration");
         return false;
+    }
+    if (context->prepared) {
+        gdox_mutex_unlock(&context->mutex);
+        return true;
     }
     context->faulted = true;
     success = restore(context, error)
@@ -398,8 +410,6 @@ bool gdox_ad7701h_source_open(
 {
     ad7701h *context;
     gdox_error original, cleanup;
-    /* Failed reads stop the session; this drive has no validated reset path. */
-    (void)read_retries;
     gdox_error_clear(error);
     if (opener == NULL || source == NULL || gdox_source_is_valid(source)) {
         gdox_error_set(error, GDOX_ERROR_INVALID_ARGUMENT, "an opener and empty AD-7701H source are required");
@@ -410,6 +420,7 @@ bool gdox_ad7701h_source_open(
         gdox_error_set(error, GDOX_ERROR_INTERNAL, "could not allocate AD-7701H source");
         return false;
     }
+    context->read_retries = read_retries;
     atomic_init(&context->aborted, false);
     atomic_init(&context->commands, 0U);
     atomic_init(&context->sectors, 0U);
@@ -419,23 +430,23 @@ bool gdox_ad7701h_source_open(
         gdox_error_set(error, GDOX_ERROR_INTERNAL, "could not initialize AD-7701H lock");
         return false;
     }
-    if (opener(opener_context, &context->transport, error)
-        && initialize(context, ready_timeout_ms, error)) {
+    gdox_error_clear(&original);
+    if (opener(opener_context, &context->transport, &original)
+        && initialize(context, ready_timeout_ms, &original)) {
         *source = (gdox_sector_source){context, &source_ops};
         return true;
     }
-    original = *error;
     if (gdox_scsi_transport_is_valid(&context->transport)) {
         *source = (gdox_sector_source){context, &source_ops};
         if (!gdox_source_close(source, &cleanup)) {
-            *error = cleanup;
+            gdox_error_copy(error, &cleanup);
             return false;
         }
     } else {
         gdox_mutex_destroy(&context->mutex);
         free(context);
     }
-    *error = original;
+    gdox_error_copy(error, &original);
     return false;
 }
 

@@ -170,6 +170,9 @@ void gdox_runtime_publish(
             gdox_runtime_copy_text(runtime->snapshot.status,
                 sizeof(runtime->snapshot.status), "Closing GDOX");
         }
+        (void)atomic_fetch_add_explicit(
+            &runtime->snapshot_generation, 1U, memory_order_release
+        );
         gdox_mutex_unlock(&runtime->mutex);
     }
 }
@@ -228,7 +231,7 @@ void gdox_runtime_attention(
         sizeof(snapshot->notice),
         "%.48s: %.106s",
         operation,
-        error->message
+        gdox_error_message(error)
     );
     gdox_runtime_set_controls(
         snapshot, runtime->optical_drive, has_session, emulator_running

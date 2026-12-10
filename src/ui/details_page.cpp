@@ -109,7 +109,7 @@ void draw_details(const gdox_app_snapshot &snapshot)
             "Confirmed directly from the optical transport"
         );
         ImGui::Text(
-            "READ(12) commands   %llu",
+            "Optical read commands  %llu",
             static_cast<unsigned long long>(snapshot.physical_read_commands)
         );
         ImGui::Text(

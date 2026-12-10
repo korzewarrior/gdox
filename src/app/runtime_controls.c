@@ -101,7 +101,7 @@ gdox_runtime_destroy_result gdox_runtime_destroy(
     free(runtime);
     if (terminal_failure) {
         if (gdox_error_is_set(&terminal_error)) {
-            *error = terminal_error;
+            gdox_error_copy(error, &terminal_error);
         } else {
             gdox_error_set(
                 error,
@@ -134,6 +134,7 @@ bool gdox_runtime_cleanup(gdox_runtime *runtime, gdox_error *error)
     if (!gdox_runtime_playback_shutdown(runtime, &cleanup_error)
         && !gdox_runtime_playback_running(runtime)
         && (cleanup_owner == GDOX_RUNTIME_PLAYBACK_XEMU
+            || cleanup_owner == GDOX_RUNTIME_PLAYBACK_DOLPHIN
             || (cleanup_owner == GDOX_RUNTIME_PLAYBACK_XENIA
                 && !runtime->xenia_storage.session.active))) {
         runtime->terminal_shutdown_failed = true;
@@ -141,7 +142,7 @@ bool gdox_runtime_cleanup(gdox_runtime *runtime, gdox_error *error)
     }
     if (gdox_runtime_playback_running(runtime)) {
         if (gdox_error_is_set(&cleanup_error)) {
-            *error = cleanup_error;
+            gdox_error_copy(error, &cleanup_error);
         } else {
             gdox_error_set(
                 error,
@@ -152,14 +153,14 @@ bool gdox_runtime_cleanup(gdox_runtime *runtime, gdox_error *error)
         return false;
     }
     if (!gdox_runtime_xenia_cleanup(runtime, &cleanup_error)) {
-        *error = cleanup_error;
+        gdox_error_copy(error, &cleanup_error);
         return false;
     }
     if (gdox_runtime_media_is_owned(&runtime->media)) {
         if (!gdox_runtime_media_close(&runtime->media, &cleanup_error)
             && gdox_runtime_media_is_owned(&runtime->media)) {
             if (gdox_error_is_set(&cleanup_error)) {
-                *error = cleanup_error;
+                gdox_error_copy(error, &cleanup_error);
             } else {
                 gdox_error_set(
                     error,
@@ -171,7 +172,7 @@ bool gdox_runtime_cleanup(gdox_runtime *runtime, gdox_error *error)
         }
     }
     if (!gdox_runtime_drives_close_pending(runtime, &cleanup_error)) {
-        *error = cleanup_error;
+        gdox_error_copy(error, &cleanup_error);
         return false;
     }
     return true;
@@ -191,6 +192,34 @@ void gdox_runtime_copy_snapshot(
     }
 }
 
+bool gdox_runtime_copy_snapshot_if_changed(
+    gdox_runtime *runtime,
+    uint64_t *generation,
+    gdox_runtime_snapshot *snapshot
+)
+{
+    uint64_t current;
+
+    if (runtime == NULL || generation == NULL || snapshot == NULL) {
+        return false;
+    }
+    current = atomic_load_explicit(
+        &runtime->snapshot_generation, memory_order_acquire
+    );
+    if (current == *generation) {
+        return false;
+    }
+    if (gdox_mutex_lock(&runtime->mutex)) {
+        *snapshot = runtime->snapshot;
+        *generation = atomic_load_explicit(
+            &runtime->snapshot_generation, memory_order_acquire
+        );
+        gdox_mutex_unlock(&runtime->mutex);
+        return true;
+    }
+    return false;
+}
+
 void gdox_runtime_set_auto_start(gdox_runtime *runtime, bool enabled)
 {
     if (runtime != NULL && gdox_mutex_lock(&runtime->mutex)) {
@@ -200,6 +229,9 @@ void gdox_runtime_set_auto_start(gdox_runtime *runtime, bool enabled)
         }
         runtime->snapshot.settings.auto_start = enabled;
         gdox_runtime_setup_mark_preferences_dirty(runtime);
+        (void)atomic_fetch_add_explicit(
+            &runtime->snapshot_generation, 1U, memory_order_release
+        );
         gdox_mutex_unlock(&runtime->mutex);
     }
 }
@@ -300,6 +332,9 @@ bool gdox_runtime_begin_preservation(
                 );
                 runtime->snapshot.can_preserve = false;
                 runtime->snapshot.can_cancel_preservation = true;
+                (void)atomic_fetch_add_explicit(
+                    &runtime->snapshot_generation, 1U, memory_order_release
+                );
             }
         }
         gdox_mutex_unlock(&runtime->mutex);
@@ -350,6 +385,9 @@ void gdox_runtime_set_display(
             runtime, GDOX_RUNTIME_REQUEST_APPLY_DISPLAY
         );
         gdox_runtime_setup_mark_preferences_dirty(runtime);
+        (void)atomic_fetch_add_explicit(
+            &runtime->snapshot_generation, 1U, memory_order_release
+        );
         gdox_mutex_unlock(&runtime->mutex);
     }
 }
@@ -397,6 +435,9 @@ bool gdox_runtime_select_drive(gdox_runtime *runtime, const char *id)
             sizeof(runtime->snapshot.notice), "Changing drive selection");
         accepted = true;
     }
+    (void)atomic_fetch_add_explicit(
+        &runtime->snapshot_generation, 1U, memory_order_release
+    );
     gdox_mutex_unlock(&runtime->mutex);
     return accepted;
 }
@@ -425,6 +466,9 @@ bool gdox_runtime_set_preservation_directory(
         path
     );
     gdox_runtime_setup_mark_preferences_dirty(runtime);
+    (void)atomic_fetch_add_explicit(
+        &runtime->snapshot_generation, 1U, memory_order_release
+    );
     gdox_mutex_unlock(&runtime->mutex);
     return true;
 }

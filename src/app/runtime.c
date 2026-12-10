@@ -271,13 +271,17 @@ static void poll_playback(
         physical ? "Disc ready" : "Disc image ready"
     );
     if (exit_code != 0) {
+        const char *backend_name =
+            loop->snapshot.media_backend == GDOX_MEDIA_BACKEND_XENIA
+                ? "Xenia"
+                : loop->snapshot.media_backend == GDOX_MEDIA_BACKEND_DOLPHIN
+                    ? "Dolphin"
+                    : "xemu";
         (void)snprintf(
             loop->snapshot.notice,
             sizeof(loop->snapshot.notice),
             "%s exited with status %d",
-            loop->snapshot.media_backend == GDOX_MEDIA_BACKEND_XENIA
-                ? "Xenia"
-                : "xemu",
+            backend_name,
             exit_code
         );
     }
@@ -386,38 +390,43 @@ static void run_runtime_cycle(gdox_runtime *runtime, gdox_runtime_loop *loop)
 static void runtime_thread(void *raw_runtime)
 {
     gdox_runtime *runtime = raw_runtime;
-    gdox_runtime_loop loop = {0};
-    gdox_optical_monitor_initialize(&loop.optical_monitor);
-    gdox_runtime_physical_initialize(&loop.physical);
-    gdox_runtime_copy_snapshot(runtime, &loop.snapshot);
+    gdox_runtime_loop *loop = calloc(1U, sizeof(*loop));
+    if (loop == NULL) {
+        atomic_store_explicit(&runtime->worker_finished, true, memory_order_release);
+        return;
+    }
+    gdox_optical_monitor_initialize(&loop->optical_monitor);
+    gdox_runtime_physical_initialize(&loop->physical);
+    gdox_runtime_copy_snapshot(runtime, &loop->snapshot);
     while (!atomic_load_explicit(&runtime->stopping, memory_order_acquire)) {
-        run_runtime_cycle(runtime, &loop);
+        run_runtime_cycle(runtime, loop);
         gdox_sleep_ms(100U);
     }
-    gdox_runtime_copy_snapshot(runtime, &loop.snapshot);
-    loop.snapshot.phase = GDOX_RUNTIME_ATTENTION;
-    loop.snapshot.can_select_drive = false;
-    loop.snapshot.can_start = false;
-    loop.snapshot.can_restart = false;
-    loop.snapshot.can_preserve = false;
-    loop.snapshot.can_close = false;
-    loop.snapshot.can_eject = false;
-    gdox_runtime_copy_text(loop.snapshot.status, sizeof(loop.snapshot.status),
+    gdox_runtime_copy_snapshot(runtime, &loop->snapshot);
+    loop->snapshot.phase = GDOX_RUNTIME_ATTENTION;
+    loop->snapshot.can_select_drive = false;
+    loop->snapshot.can_start = false;
+    loop->snapshot.can_restart = false;
+    loop->snapshot.can_preserve = false;
+    loop->snapshot.can_close = false;
+    loop->snapshot.can_eject = false;
+    gdox_runtime_copy_text(loop->snapshot.status, sizeof(loop->snapshot.status),
         "Closing GDOX");
-    gdox_runtime_copy_text(loop.snapshot.notice, sizeof(loop.snapshot.notice),
+    gdox_runtime_copy_text(loop->snapshot.notice, sizeof(loop->snapshot.notice),
         "Finishing the current operation and restoring the drive");
-    gdox_runtime_drives_describe(runtime, &loop.snapshot);
-    gdox_runtime_publish(runtime, &loop.snapshot);
+    gdox_runtime_drives_describe(runtime, &loop->snapshot);
+    gdox_runtime_publish(runtime, &loop->snapshot);
     for (;;) {
-        if (gdox_runtime_cleanup(runtime, &loop.error)) {
+        if (gdox_runtime_cleanup(runtime, &loop->error)) {
             break;
         }
-        gdox_runtime_drives_describe(runtime, &loop.snapshot);
-        gdox_runtime_copy_text(loop.snapshot.notice, sizeof(loop.snapshot.notice),
-            loop.error.message);
-        gdox_runtime_publish(runtime, &loop.snapshot);
+        gdox_runtime_drives_describe(runtime, &loop->snapshot);
+        gdox_runtime_copy_text(loop->snapshot.notice, sizeof(loop->snapshot.notice),
+            loop->error.message);
+        gdox_runtime_publish(runtime, &loop->snapshot);
         gdox_sleep_ms(1000U);
     }
+    free(loop);
     atomic_store_explicit(&runtime->worker_finished, true, memory_order_release);
 }
 
@@ -518,6 +527,7 @@ gdox_runtime *gdox_runtime_create(gdox_host_profile host_profile)
                 ? "Handheld display profile is active; settings could not be saved"
                 : "Native runtime is initializing"
     );
+    atomic_init(&runtime->snapshot_generation, 1U);
     atomic_init(&runtime->stopping, false);
     atomic_init(&runtime->worker_finished, false);
     atomic_init(&runtime->preservation_cancelled, false);

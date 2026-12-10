@@ -278,12 +278,24 @@ int main(void)
 
     mock = fresh();
     CHECK(open_source(&mock, &source, &error));
-    mock.short_at = mock.commands + 2U;
+    /* Transient short transfer retries after verifying geometry stays intact. */
+    mock.short_at = mock.commands + 1U;
+    CHECK(gdox_source_read(&source, 2000000U, 1U, buffer, 2048U, &error));
+    /* Transport failure when geometry probe fails permanently faults the session. */
+    mock.fail_at = mock.commands + 1U;
+    mock.geometry[0] = 0xeeU;
     CHECK(!gdox_source_read(&source, 2000000U, 1U, buffer, 2048U, &error));
     total = mock.commands;
     CHECK(!gdox_source_read(&source, 2000000U, 1U, buffer, 2048U, &error));
     CHECK(mock.commands == total);
+    mock.geometry[0] = 0xafU;
     CHECK(gdox_source_close(&source, &error));
+
+    /* NULL error pointers are safe on both failure and open paths. */
+    mock = fresh();
+    mock.wrong_identity = true;
+    CHECK(!open_source(&mock, &source, NULL));
+    CHECK(mock.closed == 1U && !gdox_source_is_valid(&source));
     puts("AD-7701H activation, read and restoration fault checks passed");
     return 0;
 }

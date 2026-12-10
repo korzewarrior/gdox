@@ -85,6 +85,9 @@ typedef struct gdox_gc_context {
     bool ready_gate;
     bool quality_scan;
     atomic_bool poisoned;
+    atomic_uint_fast64_t physical_commands;
+    atomic_uint_fast64_t physical_sectors;
+    atomic_uint_fast64_t physical_last_lba;
     uint8_t restore_pending;
     size_t raw_cache_bytes;
 } gdox_gc_context;
@@ -946,6 +949,7 @@ static bool read_raw_cache(
         gdox_error_set(error, GDOX_ERROR_TRANSPORT, "GP63 raw cache returned a short transfer");
         return false;
     }
+    (void)atomic_fetch_add(&context->physical_commands, 1U);
     return true;
 }
 
@@ -1397,7 +1401,8 @@ static void *readahead_worker(void *raw_context)
         }
         gdox_error error;
         const bool success = read_decoded_block(context, lba, true, &error);
-        if (!success && atomic_load(&context->poisoned)) {
+        if (!success && atomic_load(&context->poisoned)
+            && getenv("GDOX_DEBUG_READS") != NULL) {
             (void)fprintf(stderr, "GDOX: Nintendo read-ahead stopped at sector %u: %s\n",
                 lba, error.message);
         }
@@ -1406,20 +1411,23 @@ static void *readahead_worker(void *raw_context)
         if (!success && error.code != GDOX_ERROR_INVALID_SOURCE
             && error.code != GDOX_ERROR_IO && error.code != GDOX_ERROR_CANCELLED) {
             atomic_store(&context->poisoned, true);
-            (void)fprintf(stderr, "GDOX: Nintendo transport failed at sector %u: %s\n",
-                lba, error.message);
-        }
-        gdox_mutex_unlock(&context->mutex);
-        gdox_mutex_lock(&context->cache_mutex);
-        gdox_gc_stream *stream = &context->streams[selected];
-        if (stream->generation == generation) {
-            stream->next = lba + GDOX_GC_SECTORS_PER_BLOCK;
-            if (!success) {
-                stream->retry_after = stream->next;
-                stream->end = stream->next;
+            if (getenv("GDOX_DEBUG_READS") != NULL) {
+                (void)fprintf(stderr, "GDOX: Nintendo transport failed at sector %u: %s\n",
+                    lba, error.message);
             }
         }
-        gdox_mutex_unlock(&context->cache_mutex);
+        gdox_mutex_unlock(&context->mutex);
+        if (gdox_mutex_lock(&context->cache_mutex)) {
+            gdox_gc_stream *stream = &context->streams[selected];
+            if (stream->generation == generation) {
+                stream->next = lba + GDOX_GC_SECTORS_PER_BLOCK;
+                if (!success) {
+                    stream->retry_after = stream->next;
+                    stream->end = stream->next;
+                }
+            }
+            gdox_mutex_unlock(&context->cache_mutex);
+        }
     }
     return NULL;
 }
@@ -1460,18 +1468,29 @@ static bool gc_read(
         const size_t bytes = (size_t)count * GDOX_LOGICAL_SECTOR_BYTES;
         if (!copy_decoded(context, block_index, (size_t)offset * GDOX_LOGICAL_SECTOR_BYTES,
                 bytes, output + output_offset)) {
-            gdox_mutex_lock(&context->mutex);
-            success = session_readable(context, error)
-                && read_decoded_block(context, base, false, error);
+            gdox_error read_error;
+            gdox_error_clear(&read_error);
+            if (!gdox_mutex_lock(&context->mutex)) {
+                gdox_error_set(error, GDOX_ERROR_INTERNAL, "could not lock Nintendo optical transport");
+                success = false;
+                break;
+            }
+            success = session_readable(context, &read_error)
+                && read_decoded_block(context, base, false, &read_error);
             if (success) {
+                (void)atomic_fetch_add(&context->physical_sectors, GDOX_GC_SECTORS_PER_BLOCK);
+                atomic_store(&context->physical_last_lba, (uint64_t)base + GDOX_GC_SECTORS_PER_BLOCK - 1U);
                 success = copy_decoded(context, block_index,
                     (size_t)offset * GDOX_LOGICAL_SECTOR_BYTES, bytes, output + output_offset);
-                if (!success) gdox_error_set(error, GDOX_ERROR_INTERNAL, "lost decoded demand block");
-            } else if (error->code == GDOX_ERROR_TRANSPORT || error->code == GDOX_ERROR_NOT_FOUND) {
+                if (!success) gdox_error_set(&read_error, GDOX_ERROR_INTERNAL, "lost decoded demand block");
+            } else if (read_error.code == GDOX_ERROR_TRANSPORT || read_error.code == GDOX_ERROR_NOT_FOUND) {
                 atomic_store(&context->session_present, false);
             }
             gdox_mutex_unlock(&context->mutex);
-            if (!success) break;
+            if (!success) {
+                gdox_error_copy(error, &read_error);
+                break;
+            }
         }
         current += count;
         remaining -= count;
@@ -1480,10 +1499,21 @@ static bool gc_read(
     if (success) success = session_readable(context, error);
     if (success) schedule_readahead(context, (uint32_t)lba, blocks);
     atomic_fetch_sub(&context->demand_reads, 1U);
-    gdox_mutex_lock(&context->cache_mutex);
-    pthread_cond_signal(&context->work_ready);
-    gdox_mutex_unlock(&context->cache_mutex);
+    if (gdox_mutex_lock(&context->cache_mutex)) {
+        pthread_cond_signal(&context->work_ready);
+        gdox_mutex_unlock(&context->cache_mutex);
+    }
     return success;
+}
+
+static bool gc_read_stats(const void *raw_context, gdox_physical_read_stats *output)
+{
+    const gdox_gc_context *context = raw_context;
+    output->commands = atomic_load(&context->physical_commands);
+    output->sectors = atomic_load(&context->physical_sectors);
+    output->bytes = output->sectors * GDOX_LOGICAL_SECTOR_BYTES;
+    output->last_lba = atomic_load(&context->physical_last_lba);
+    return true;
 }
 
 static bool gc_media_present(const void *raw_context)
@@ -1497,9 +1527,10 @@ static void gc_abort(void *raw_context)
 {
     gdox_gc_context *context = raw_context;
     atomic_store_explicit(&context->abort, true, memory_order_release);
-    gdox_mutex_lock(&context->cache_mutex);
-    pthread_cond_broadcast(&context->work_ready);
-    gdox_mutex_unlock(&context->cache_mutex);
+    if (gdox_mutex_lock(&context->cache_mutex)) {
+        pthread_cond_broadcast(&context->work_ready);
+        gdox_mutex_unlock(&context->cache_mutex);
+    }
 }
 
 static bool gc_prepare_close(void *raw_context, gdox_error *error)
@@ -1536,7 +1567,7 @@ static const gdox_sector_source_ops gc_source_ops = {
     gc_media_present,
     gc_close,
     NULL,
-    NULL,
+    gc_read_stats,
     gc_abort,
     gc_prepare_close,
     NULL,
@@ -1730,8 +1761,9 @@ static bool open_gamecube_source(
         return false;
     }
     if (!read_decoded_block(context, 0U, false, error)) {
-        if (error->code == GDOX_ERROR_INVALID_SOURCE
-            || error->code == GDOX_ERROR_IO) {
+        if (error != NULL
+            && (error->code == GDOX_ERROR_INVALID_SOURCE
+                || error->code == GDOX_ERROR_IO)) {
             error->code = GDOX_ERROR_UNSUPPORTED;
         }
         destroy_failed_open(context, source);

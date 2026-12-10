@@ -32,7 +32,10 @@ typedef struct gdox_error {
 
 void gdox_error_clear(gdox_error *error);
 void gdox_error_set(gdox_error *error, gdox_error_code code, const char *message);
+void gdox_error_copy(gdox_error *dest, const gdox_error *src);
 bool gdox_error_is_set(const gdox_error *error);
+gdox_error_code gdox_error_code_of(const gdox_error *error);
+const char *gdox_error_message(const gdox_error *error);
 
 #ifdef __cplusplus
 }

@@ -15,7 +15,7 @@ bool gdox_runtime_dolphin_prepare(gdox_runtime *runtime, gdox_runtime_snapshot *
     snapshot->bundled_dolphin = false;
     snapshot->dolphin_executable[0] = '\0';
     if (!gdox_dolphin_resolve(&runtime->dolphin_runtime, error)) {
-        gdox_runtime_copy_text(snapshot->dolphin_setup, sizeof(snapshot->dolphin_setup), error->message);
+        gdox_runtime_copy_text(snapshot->dolphin_setup, sizeof(snapshot->dolphin_setup), gdox_error_message(error));
         return false;
     }
     snapshot->dolphin_ready = true;
