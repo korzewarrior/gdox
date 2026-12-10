@@ -134,8 +134,8 @@ class GdoxActivity : Activity() {
     header.addView(GdoxUi.heading(this, "GDOX", if (compact) 34f else 38f).apply {
       letterSpacing = 0.08f
     }, LinearLayout.LayoutParams(0, wrap, 1f))
-    header.addView(textLink("gdox.korze.org") {
-      startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://gdox.korze.org")))
+    header.addView(textLink("signalspike.games") {
+      startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://signalspike.games/tools/gdox/")))
     })
     content.addView(header, LinearLayout.LayoutParams(match, wrap))
     content.addView(GdoxUi.sectionLabel(this, "Original Xbox"), margin(top = 2))

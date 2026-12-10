@@ -36,7 +36,7 @@ from xenia_distribution import (
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_PATH = ROOT / "packaging" / "runtime-manifest.json"
-USER_AGENT = "GDOX release builder (https://gdox.korze.org)"
+USER_AGENT = "GDOX release builder (https://signalspike.games/tools/gdox/)"
 XEMU_TARGET_FORMATS = {
     "x86_64-unknown-linux-gnu": "appimage",
     "x86_64-pc-windows-msvc": "windows-zip",

@@ -1,35 +1,38 @@
 # Architecture
 
-This document describes the Xbox media and playback implementation in gdox.
+This document describes the media, optical, and playback architecture in GDOX.
 
 GDOX is a layered application with one active-media session owner.
 Dependencies point inward:
 
 ```text
-Dear ImGui pages
-      │
-application snapshot and commands
-      │
-runtime coordinator ── tagged playback owner ─┬─ xemu process
-                                              └─ Xenia process
-      │
-validated media session ─┬─ read-only image file
-                         └─ optical adapter ── platform USB/SCSI transport
-      │
-      ├─ Original Xbox ── game partition / prepared boot XBE / request-local patch / NBD
-      └─ Xbox 360 ── GDFX/XEX identity / reviewed policy / stable launch view
+Dear ImGui pages (Windows 7 Aero and GDOX dark themes, 3D cover/disc view)
+      |
+application snapshot and commands (+ drive diagnostics)
+      |
+runtime coordinator -- tagged playback owner -+- xemu process
+                                              +- Xenia process
+                                              `- Dolphin process
+      |
+validated media session -+- read-only image file
+                         `- optical adapter -- platform USB/SCSI/SG transport
+      |
+      +- Original Xbox -- game partition / prepared boot XBE / request-local patch / NBD
+      +- Xbox 360 -- GDFX/XEX identity / reviewed policy / read-only bridge
+      `- GameCube & Wii -- Nintendo disc codec (LFSR/EDC/RS) / read-only bridge
 
-preservation service ── filesystem, hashes, evidence, output I/O
+preservation service -- filesystem, hashes, evidence, output I/O
 ```
 
 ## Core
 
-`src/core` contains disc, XDVDFS, GDFX/XEX, compact-XISO, disc-image,
-preservation, evidence, and hashing logic. Its public contracts are
-in `include/gdox`. Operating-system services used by core are declared as
-core-owned ports under `src/core/ports`; implementations live under
-`src/platform`. Core code does not include platform implementation headers or
-know about windows, dialogs, USB enumeration, or a specific optical mechanism.
+`src/core` contains disc, XDVDFS, GDFX/XEX, Nintendo GameCube/Wii disc
+decoding (`nintendo_disc.c`), compact-XISO, disc-image, preservation, evidence,
+and hashing logic. Its public contracts are in `include/gdox`. Operating-system
+services used by core are declared as core-owned ports under `src/core/ports`;
+implementations live under `src/platform`. Core code does not include platform
+implementation headers or know about windows, dialogs, USB enumeration, or a
+specific optical mechanism.
 
 Sector sources use the `gdox_sector_source` interface. Preservation therefore
 operates on the same bounded read contract whether the source is a physical
@@ -52,24 +55,26 @@ parsing is a separate portable service used by the platform launcher.
 
 ## Application
 
-`src/app/app.c` is the presentation-facing façade. It owns page selection,
-accepts the canonical runtime snapshot, and translates user actions into typed
+`src/app/app.c` is the presentation-facing controller. It owns page selection,
+accepts the canonical runtime snapshot (using a lock-free generation check so
+idle UI frames do not copy snapshots), and translates user actions into typed
 commands without maintaining a second field-by-field state model.
 
-The façade and production runtime sources compile once into `gdox::runtime`.
-Both the desktop executable and headless runtime-request tests link that target,
-so sanitizer and warning builds cover the same implementation shipped by the
-application.
+The controller, drive diagnostics (`drive_diagnostics.c`), and production
+runtime sources compile once into `gdox::runtime`. Both the desktop executable
+and headless runtime-request tests link that target, so sanitizer and warning
+builds cover the same implementation shipped by the application.
 
 The runtime is split by ownership. `runtime.c` coordinates the worker cycle;
 `runtime_actions.c` applies typed user actions; `runtime_session.c` owns source
 and session transitions; `runtime_media.c` validates and retains physical or
-image-backed media; `runtime_playback.c` enforces one tagged emulator owner;
-`runtime_xemu.c` and `runtime_xenia.c` adapt their independent backends; and
-`runtime_state.c` owns canonical snapshot transitions. Preservation and
-control services remain separate. Their shared contract is private to
-`src/app`. Only the worker can transition a media session. UI code never owns
-an optical handle, image file, export, or emulator process.
+image-backed media; `runtime_playback.c` dispatches through a backend ops table
+with one tagged emulator owner; `runtime_xemu.c`, `runtime_xenia.c`, and
+`runtime_dolphin.c` adapt their independent backends; and `runtime_state.c`
+owns canonical snapshot transitions. Preservation and control services remain
+separate. Their shared contract is private to `src/app`. Only the worker can
+transition a media session. UI code never owns an optical handle, image file,
+export, or emulator process.
 
 Playback ownership is assigned before launch dispatch and remains assigned
 until the typed child is reaped or forcibly disposed. A failed stop cannot
@@ -236,14 +241,18 @@ Playback process polling runs before either drive probe.
 - POSIX and Windows process, file, storage, and preservation I/O;
 - native hashing backends;
 - loopback NBD socket transport;
-- separate Xenia runtime discovery and process-lifecycle adapters on Linux and
-  Windows, an isolated Linux read-only file bridge, and an explicit unsupported
-  adapter for hosts without a compatible Xenia runtime;
-- libusb Bulk-Only Transport on Linux;
+- separate Xenia and Dolphin runtime discovery and process-lifecycle adapters
+  on Linux and Windows, a shared Linux read-only `nbdfuse` disc bridge, and
+  explicit unsupported adapters for hosts without a compatible emulator runtime;
+- libusb Bulk-Only Transport on Linux (with dynamic USB interface/endpoint
+  discovery);
 - native SCSI pass-through over the Windows optical class driver;
 - IOKit/Disk Arbitration/SCSI transport on macOS;
-- separate exact-identity GP63/GP65/SP80 MT1887, GP08/PL-2507, and ASUS A202/NR09
-  optical adapters.
+- optional operator-side remote SCSI transport (`remote_scsi_transport.c`,
+  enabled via `GDOX_BUILD_REMOTE_OPERATOR=ON`) talking to `tools/remote/`;
+- exact-identity optical adapters across eight drive profiles (`MT1887`
+  GP63/GP65/SP80/GP57/ASUS MT1862, `GP08/PL-2507`, `ASUS A202/NR09`,
+  `HP AD-7701H`, and `GP63` Linux SG_IO for GameCube/Wii).
 
 The MT1887 mechanism accepts a transport opener and a requested speed from its
 platform adapter. Desktop discovery selects the mechanism's maximum rate;
@@ -298,8 +307,10 @@ with no disc-image fallback.
 
 `src/ui/presentation.cpp` owns the application shell, navigation, shared
 feedback, and file-dialog lifecycle. Individual pages live in separate
-translation units. The UI reads snapshots and calls the application façade;
-it contains no preservation or transport algorithms.
+translation units, alongside the Windows 7 Aero theme (`aero.cpp`, `theme.cpp`,
+`window_frame*.{c,cpp}`) and asynchronous cover-art fetcher (`cover_art.cpp`).
+The UI reads snapshots and calls the application controller; it contains no
+preservation or transport algorithms.
 
 Dear ImGui keyboard and gamepad navigation are enabled so the same interface
 works in Steam Deck Gaming Mode. While an emulator owns a Deck session, the

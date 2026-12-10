@@ -267,7 +267,8 @@ corresponding-source archive. The public inventory rejects missing or extra
 files. The publish job writes one combined `SHA256SUMS` and signs it with
 minisign
 using the `MINISIGN_SECRET_KEY` repository secret. The public key is
-`packaging/minisign.pub`, mirrored at `https://gdox.korze.org/minisign.pub`;
+`packaging/minisign.pub`, mirrored at `https://signalspike.games/tools/gdox/downloads/minisign.pub`
+(with legacy mirror at `https://gdox.korze.org/minisign.pub`);
 verify with:
 
 ```sh

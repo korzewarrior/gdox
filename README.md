@@ -1,51 +1,54 @@
-# gdox
+# GDOX
 
-gdox plays original Xbox and Xbox 360 games from supported physical discs or
-owned images, and GameCube and Wii games directly from supported physical discs
-on Linux. it can also make playable xisos and full-disc preservation images
-from original Xbox discs.
+GDOX plays original Xbox, Xbox 360, GameCube, and Wii discs straight from
+off-the-shelf optical drives with no firmware flashing. It can also play owned
+Xbox and Xbox 360 disc images and create playable XISOs or full-disc
+preservation images from original Xbox discs.
 
-[download](https://gdox.korze.org/download/) /
-[user guide](docs/USER_GUIDE.md) /
-[supported drives](https://gdox.korze.org/drives/)
+[Download](https://signalspike.games/tools/gdox/#downloads) /
+[Supported drives](https://signalspike.games/tools/gdox/#drives) /
+[User guide](docs/USER_GUIDE.md) /
+[Discord](https://discord.signalspike.games)
 
-The experimental [HP AD-7701H 2.85 reader](docs/AD7701H.md) supports original
-Xbox sector reads on Windows with USB bridge `13fd:0840`. Game executable reads
-and restoration are verified through diagnostics; Unreal Championship launch
-has been reported, with playback performance under investigation.
+## Platform support
 
-## support
+| Platform | Original Xbox | Xbox 360 | GameCube / Wii |
+| --- | --- | --- | --- |
+| Windows 11 x86-64 | Discs, images, preservation | Discs and images | - |
+| Linux x86-64 | Discs, images, preservation | Discs and images | GP63EX70 RF02 discs |
+| Steam Deck | Discs, images, preservation | Discs and images | Hardware validation pending |
+| macOS Apple Silicon | Discs, images, preservation | - | - |
+| macOS Intel | Images | - | - |
+| Android arm64 | In development | - | - |
 
-| platform | original Xbox | Xbox 360 | GameCube / Wii |
-|---|---|---|---|
-| windows 11 x86-64 | discs, images, preservation | discs and images | — |
-| linux x86-64 | discs, images, preservation | discs and images | GP63EX70 RF02 discs |
-| steam deck | discs, images, preservation | discs and images | hardware validation pending |
-| macos apple silicon | discs, images, preservation | — | — |
-| macos intel | images | — | — |
-| android arm64 | in development | — | — |
+GDOX currently recognizes eight exact optical-drive profiles across MediaTek,
+Prolific, and Initio USB bridges plus the native SATA ASUS DRW-24D5MT. Similar
+model names, firmware revisions, and USB bridges are not interchangeable. See
+[status](docs/STATUS.md) and [Xbox 360 support](docs/XBOX360.md) for per-drive
+validation details.
 
-original Xbox physical play recognizes six exact optical-drive profiles. Xbox
-360 validated physical play uses the exact GP63EX70/RF02 profile. The complete
-host, media, and validation matrix is in [Xbox 360 support](docs/XBOX360.md).
-similar drive names, firmware revisions, and USB bridges are not
-interchangeable.
+Use **Drive** on Play or Preserve to pick a connected drive, or leave it on
+**Automatic** to prefer a drive with a disc inserted.
 
-Use **Drive** on Play or Preserve to choose among connected USB and SATA
-drives, or leave it on **Automatic** to prefer a drive with media.
+Game data streams directly from the disc or image while the emulator runs. Saves
+and profiles persist; game data and emulator scratch stay temporary. Dolphin
+keeps its settings, saves, and shader caches. See
+[GameCube playback](docs/gamecube-live.md) and
+[Wii playback](docs/wii-live.md) for reader notes (Wii is currently single-layer
+only).
 
-Experimental Windows readers for [ASUS DRW-24D5MT 2.00](docs/ASUS_MT1862.md)
-(native SATA) and [GP57EB40 PB00](docs/GP57EB40_PB00.md) (USB) accept XGD2
-Wave 2 only. Reads and restoration are verified through diagnostics; Hexode
-also reports Windows playback with the ASUS drive.
+## Need drive support?
 
-gdox reads game data from the disc or image while the emulator runs. saves and
-profiles persist; game contents are streamed. Xbox emulator scratch remains
-transient. Dolphin retains its settings, saves and shader caches. See
-[GameCube playback](docs/gamecube-live.md) and [Wii playback](docs/wii-live.md)
-for supported discs and reader limits. Wii support is single-layer only.
+If your optical drive is not supported yet, open **Details** and click
+**Copy drive report** (or run `gdox --diag`), then share the JSON report on
+[Discord](https://discord.signalspike.games) or a GitHub issue. The report
+includes only drive model, connection type, and readiness with no serials,
+paths, or host info. For new drive interfaces, we also run opt-in invite-code
+remote testing sessions documented at
+[signalspike.games/tools/gdox/#diagnostics](https://signalspike.games/tools/gdox/#diagnostics).
 
-[contributing](CONTRIBUTING.md) /
-[status](docs/STATUS.md) /
-[safety](docs/SAFETY.md) /
-[license](LICENSE)
+[Contributing](CONTRIBUTING.md) /
+[Architecture](docs/ARCHITECTURE.md) /
+[Status](docs/STATUS.md) /
+[Safety](docs/SAFETY.md) /
+[License](LICENSE)

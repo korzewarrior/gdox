@@ -34,9 +34,9 @@ ATAPI and rejects unknown, RAID, and USB bus types.
 
 | Field | XDATA addresses | Stock bytes | Live bytes |
 | --- | --- | --- | --- |
-| Capacity | `84C2–84C4` | `03 0A A3` | `3D 61 03` |
-| Layer geometry | `8B92–8B94` | `03 08 6F` | `20 33 9F` |
-| Read-only guard | `8B95–8B98` | `00 FC F9 C3` | unchanged |
+| Capacity | `84C2-84C4` | `03 0A A3` | `3D 61 03` |
+| Layer geometry | `8B92-8B94` | `03 08 6F` | `20 33 9F` |
+| Read-only guard | `8B95-8B98` | `00 FC F9 C3` | unchanged |
 
 The common MediaTek F1/02 read and F1/01 volatile-write commands work on this
 firmware, but the existing GP63, GP65, and SP80 address tables do not apply.

@@ -250,6 +250,15 @@ Verification rereads the completed image and compares every computed hash.
 Keep the generated manifest and sidecars with a full-disc image. Cancelled or
 failed operations do not publish a finished file.
 
+## Drive diagnostics
+
+If an optical drive is not recognized yet, open **Details** and choose
+**Copy drive report**, or run `gdox --diag` from a terminal. The JSON report
+lists each detected drive's model string, connection type, and readiness with
+no usernames, hostnames, serial numbers, or local file paths. Share that report
+on Discord (`https://discord.signalspike.games`) or GitHub when requesting
+support for a new drive.
+
 ## User data
 
 Preferences, imported firmware, managed xemu configuration, EEPROM, and

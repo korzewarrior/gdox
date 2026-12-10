@@ -36,10 +36,11 @@ the privacy audit, and whitespace validation.
 ```text
 include/gdox/       stable C contracts
 src/core/           portable algorithms and data models
-src/app/            façade, session runtime, controls, preservation, preferences
+src/app/            application interface, session runtime, controls, diagnostics, preservation, preferences
 src/platform/       operating-system and optical transports
 src/ui/             raylib/Dear ImGui presentation
 tests/              deterministic unit and integration fixtures
+tools/remote/       invite-gated remote testing relay and operator proxy
 cmake/              one module per build concern
 packaging/          shipping launchers, installers, runtime manifest
 scripts/            audited build and release tools
