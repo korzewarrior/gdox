@@ -14,6 +14,13 @@ typedef GLFWwindow *(*gdox_glfw_get_current_context_fn)(void);
 typedef Display *(*gdox_glfw_get_x11_display_fn)(void);
 typedef Window (*gdox_glfw_get_x11_window_fn)(GLFWwindow *window);
 
+/* Resolve statically linked GLFW directly (release builds) while staying
+ * linkable against shared system libraylib builds that hide GLFW symbols. */
+extern int glfwGetPlatform(void) __attribute__((weak));
+extern GLFWwindow *glfwGetCurrentContext(void) __attribute__((weak));
+extern Display *glfwGetX11Display(void) __attribute__((weak));
+extern Window glfwGetX11Window(GLFWwindow *window) __attribute__((weak));
+
 #define GDOX_GLFW_PLATFORM_X11 0x00060004
 
 typedef struct gdox_glfw_x11_api {
@@ -30,14 +37,26 @@ static bool resolve_glfw_x11(void)
 {
     if (!glfw_x11.resolved) {
         glfw_x11.resolved = true;
-        *(void **)(&glfw_x11.get_platform) =
-            dlsym(RTLD_DEFAULT, "glfwGetPlatform");
-        *(void **)(&glfw_x11.get_current_context) =
-            dlsym(RTLD_DEFAULT, "glfwGetCurrentContext");
-        *(void **)(&glfw_x11.get_x11_display) =
-            dlsym(RTLD_DEFAULT, "glfwGetX11Display");
-        *(void **)(&glfw_x11.get_x11_window) =
-            dlsym(RTLD_DEFAULT, "glfwGetX11Window");
+        glfw_x11.get_platform = glfwGetPlatform;
+        glfw_x11.get_current_context = glfwGetCurrentContext;
+        glfw_x11.get_x11_display = glfwGetX11Display;
+        glfw_x11.get_x11_window = glfwGetX11Window;
+        if (glfw_x11.get_platform == NULL) {
+            *(void **)(&glfw_x11.get_platform) =
+                dlsym(RTLD_DEFAULT, "glfwGetPlatform");
+        }
+        if (glfw_x11.get_current_context == NULL) {
+            *(void **)(&glfw_x11.get_current_context) =
+                dlsym(RTLD_DEFAULT, "glfwGetCurrentContext");
+        }
+        if (glfw_x11.get_x11_display == NULL) {
+            *(void **)(&glfw_x11.get_x11_display) =
+                dlsym(RTLD_DEFAULT, "glfwGetX11Display");
+        }
+        if (glfw_x11.get_x11_window == NULL) {
+            *(void **)(&glfw_x11.get_x11_window) =
+                dlsym(RTLD_DEFAULT, "glfwGetX11Window");
+        }
     }
     return glfw_x11.get_platform != NULL
         && glfw_x11.get_current_context != NULL
