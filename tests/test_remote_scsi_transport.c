@@ -160,7 +160,10 @@ int main(void)
     require(srv.listen_fd >= 0, "listen socket created");
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    require(
+        inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr) == 1,
+        "loopback address parsed"
+    );
     addr.sin_port = 0;
     require(bind(srv.listen_fd, (struct sockaddr *)&addr, sizeof(addr)) == 0, "bind succeeded");
     require(listen(srv.listen_fd, 1) == 0, "listen succeeded");
