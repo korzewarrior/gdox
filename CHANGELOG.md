@@ -1,5 +1,12 @@
 # changes
 
+## 0.4.0
+
+- refresh the desktop interface with a Windows 7 Aero theme, custom translucent window frame on Windows and X11, 3D console game cases with cover art, and a classic dark theme option
+- add privacy-safe JSON drive reports from Details (`Copy drive report` / `gdox --diag`) and opt-in invite-code remote drive testing
+- harden the remote testing relay with invite-gated sessions, per-IP rate limits, and clean session teardown
+- move project links, release mirrors, and testing relay defaults to `signalspike.games/tools/gdox`
+
 ## 0.3.4
 
 - retain file read-ahead when a request crosses a cached window boundary

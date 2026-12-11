@@ -77,16 +77,18 @@ target_include_directories(
         ${rlimgui_SOURCE_DIR}
 )
 target_compile_definitions(gdox_imgui PRIVATE NO_FONT_AWESOME)
-# Hinted glyphs come much closer to Windows' text than stb_truetype's; the
-# built-in rasteriser remains where FreeType is not installed.
-find_package(Freetype QUIET)
-if(TARGET Freetype::Freetype)
-    target_sources(
-        gdox_imgui
-        PRIVATE ${imgui_SOURCE_DIR}/misc/freetype/imgui_freetype.cpp
-    )
-    target_compile_definitions(gdox_imgui PUBLIC IMGUI_ENABLE_FREETYPE)
-    target_link_libraries(gdox_imgui PUBLIC Freetype::Freetype)
+# Optional FreeType font rasterizer for local builds; release builds keep
+# stb_truetype so portable bundles never link an unbundled host library.
+if(GDOX_USE_FREETYPE)
+    find_package(Freetype QUIET)
+    if(TARGET Freetype::Freetype)
+        target_sources(
+            gdox_imgui
+            PRIVATE ${imgui_SOURCE_DIR}/misc/freetype/imgui_freetype.cpp
+        )
+        target_compile_definitions(gdox_imgui PUBLIC IMGUI_ENABLE_FREETYPE)
+        target_link_libraries(gdox_imgui PUBLIC Freetype::Freetype)
+    endif()
 endif()
 target_link_libraries(gdox_imgui PUBLIC ${GDOX_RAYLIB_TARGET})
 if(MSVC)
