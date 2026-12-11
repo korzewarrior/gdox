@@ -30,6 +30,14 @@ add_test(
 )
 gdox_label_python_tests("policy;host-neutral" policy.architecture)
 
+add_test(
+    NAME tools.remote_relay
+    COMMAND
+        ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_remote_relay.py
+)
+gdox_label_python_tests("policy;host-neutral" tools.remote_relay)
+
 set(
     GDOX_HOST_NEUTRAL_PACKAGING_TESTS
     packaging.elf_compatibility

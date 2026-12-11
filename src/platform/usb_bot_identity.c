@@ -136,9 +136,8 @@ bool gdox_optical_identity_requires_native_sata(gdox_usb_bot_identity identity)
 
 bool gdox_optical_identity_requires_windows(gdox_usb_bot_identity identity)
 {
-    return gdox_optical_identity_requires_native_sata(identity)
-        || identity == GDOX_USB_BOT_GP57
-        || identity == GDOX_USB_BOT_AD7701H;
+    /* Only native SATA currently requires Windows SPTI; USB drives work across platforms. */
+    return gdox_optical_identity_requires_native_sata(identity);
 }
 
 bool gdox_optical_native_sata_identity_matches(

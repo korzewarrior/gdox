@@ -1,45 +1,172 @@
 #include "app/runtime_playback.h"
 
+#include "app/runtime_dolphin.h"
 #include "app/runtime_xemu.h"
 #include "app/runtime_xenia.h"
-#include "app/runtime_dolphin.h"
 
 #include <stdio.h>
 #include <string.h>
 
-static bool owner_has_process(const gdox_runtime *runtime)
+typedef struct gdox_playback_backend_ops {
+    gdox_runtime_playback_owner owner;
+    gdox_media_backend media_backend;
+    const char *name;
+    const char *running_status;
+    bool (*has_process)(const gdox_runtime *runtime);
+    bool (*is_ready)(const gdox_runtime_snapshot *snapshot);
+    bool (*prepare)(
+        gdox_runtime *runtime,
+        gdox_runtime_snapshot *snapshot,
+        gdox_error *error
+    );
+    bool (*start)(gdox_runtime *runtime, gdox_error *error);
+    bool (*stop)(gdox_runtime *runtime, gdox_error *error);
+    bool (*poll)(
+        gdox_runtime *runtime,
+        bool *running,
+        int *exit_code,
+        gdox_error *error
+    );
+    void (*destroy)(gdox_runtime *runtime);
+} gdox_playback_backend_ops;
+
+static bool xemu_has_process(const gdox_runtime *r) { return r->xemu != NULL; }
+static bool xenia_has_process(const gdox_runtime *r) { return r->xenia != NULL; }
+static bool dolphin_has_process(const gdox_runtime *r) { return r->dolphin != NULL; }
+
+static bool xemu_is_ready(const gdox_runtime_snapshot *s) { return s->xemu_ready; }
+static bool xenia_is_ready(const gdox_runtime_snapshot *s) { return s->xenia_ready; }
+static bool dolphin_is_ready(const gdox_runtime_snapshot *s) { return s->dolphin_ready; }
+
+static void xemu_destroy(gdox_runtime *r)
+{
+    gdox_emulator_process_destroy(r->xemu);
+    r->xemu = NULL;
+}
+
+static void xenia_destroy(gdox_runtime *r)
+{
+    gdox_xenia_process_destroy(r->xenia);
+    r->xenia = NULL;
+}
+
+static void dolphin_destroy(gdox_runtime *r)
+{
+    /* Consumed by gdox_runtime_dolphin_stop/poll; keep ownership if still live. */
+    (void)r;
+}
+
+static const gdox_playback_backend_ops playback_backends[] = {
+    {
+        GDOX_RUNTIME_PLAYBACK_XEMU,
+        GDOX_MEDIA_BACKEND_XEMU,
+        "xemu",
+        "xemu is running",
+        xemu_has_process,
+        xemu_is_ready,
+        NULL,
+        gdox_runtime_xemu_start,
+        gdox_runtime_xemu_stop,
+        gdox_runtime_xemu_poll,
+        xemu_destroy,
+    },
+    {
+        GDOX_RUNTIME_PLAYBACK_XENIA,
+        GDOX_MEDIA_BACKEND_XENIA,
+        "Xenia",
+        "Xenia is running",
+        xenia_has_process,
+        xenia_is_ready,
+        gdox_runtime_xenia_prepare,
+        gdox_runtime_xenia_start,
+        gdox_runtime_xenia_stop,
+        gdox_runtime_xenia_poll,
+        xenia_destroy,
+    },
+    {
+        GDOX_RUNTIME_PLAYBACK_DOLPHIN,
+        GDOX_MEDIA_BACKEND_DOLPHIN,
+        "Dolphin",
+        "Dolphin is running",
+        dolphin_has_process,
+        dolphin_is_ready,
+        gdox_runtime_dolphin_prepare,
+        gdox_runtime_dolphin_start,
+        gdox_runtime_dolphin_stop,
+        gdox_runtime_dolphin_poll,
+        dolphin_destroy,
+    },
+};
+
+static const gdox_playback_backend_ops *find_by_owner(
+    gdox_runtime_playback_owner owner
+)
+{
+    for (size_t i = 0U;
+         i < sizeof(playback_backends) / sizeof(playback_backends[0]);
+         ++i) {
+        if (playback_backends[i].owner == owner) {
+            return &playback_backends[i];
+        }
+    }
+    return NULL;
+}
+
+static const gdox_playback_backend_ops *find_by_media(
+    gdox_media_backend backend
+)
+{
+    for (size_t i = 0U;
+         i < sizeof(playback_backends) / sizeof(playback_backends[0]);
+         ++i) {
+        if (playback_backends[i].media_backend == backend) {
+            return &playback_backends[i];
+        }
+    }
+    return NULL;
+}
+
+const char *gdox_runtime_playback_backend_name(gdox_media_backend backend)
+{
+    const gdox_playback_backend_ops *ops = find_by_media(backend);
+    return ops != NULL ? ops->name : "Emulator";
+}
+
+static bool any_process_owned(const gdox_runtime *runtime)
 {
     if (runtime == NULL) {
         return false;
     }
-    switch (runtime->playback_owner) {
-        case GDOX_RUNTIME_PLAYBACK_XEMU:
-            return runtime->xemu != NULL;
-        case GDOX_RUNTIME_PLAYBACK_XENIA:
-            return runtime->xenia != NULL;
-        case GDOX_RUNTIME_PLAYBACK_DOLPHIN:
-            return runtime->dolphin != NULL;
-        case GDOX_RUNTIME_PLAYBACK_NONE:
-            return false;
+    for (size_t i = 0U;
+         i < sizeof(playback_backends) / sizeof(playback_backends[0]);
+         ++i) {
+        if (playback_backends[i].has_process(runtime)) {
+            return true;
+        }
     }
     return false;
 }
 
+static bool owner_has_process(const gdox_runtime *runtime)
+{
+    const gdox_playback_backend_ops *ops;
+
+    if (runtime == NULL) {
+        return false;
+    }
+    ops = find_by_owner(runtime->playback_owner);
+    return ops != NULL && ops->has_process(runtime);
+}
+
 static void destroy_owned_process(gdox_runtime *runtime)
 {
-    switch (runtime->playback_owner) {
-        case GDOX_RUNTIME_PLAYBACK_XEMU:
-            gdox_emulator_process_destroy(runtime->xemu);
-            runtime->xemu = NULL;
-            break;
-        case GDOX_RUNTIME_PLAYBACK_XENIA:
-            gdox_xenia_process_destroy(runtime->xenia);
-            runtime->xenia = NULL;
-            break;
-        case GDOX_RUNTIME_PLAYBACK_DOLPHIN:
-            return; /* Consumed by gdox_runtime_dolphin_stop/poll. */
-        case GDOX_RUNTIME_PLAYBACK_NONE:
-            break;
+    const gdox_playback_backend_ops *ops = find_by_owner(runtime->playback_owner);
+
+    if (ops != NULL) {
+        ops->destroy(runtime);
+        if (ops->has_process(runtime)) {
+            return;
+        }
     }
     runtime->playback_owner = GDOX_RUNTIME_PLAYBACK_NONE;
 }
@@ -59,24 +186,20 @@ bool gdox_runtime_playback_running(const gdox_runtime *runtime)
         return false;
     }
     if (runtime->playback_owner == GDOX_RUNTIME_PLAYBACK_NONE) {
-        return runtime->xemu != NULL || runtime->xenia != NULL;
+        return any_process_owned(runtime);
     }
     return owner_has_process(runtime);
 }
 
 bool gdox_runtime_playback_ready(const gdox_runtime_snapshot *snapshot)
 {
+    const gdox_playback_backend_ops *ops;
+
     if (snapshot == NULL) {
         return false;
     }
-    if (snapshot->media_backend == GDOX_MEDIA_BACKEND_XENIA) {
-        return snapshot->xenia_ready;
-    }
-    if (snapshot->media_backend == GDOX_MEDIA_BACKEND_DOLPHIN) {
-        return snapshot->dolphin_ready;
-    }
-    return snapshot->media_backend == GDOX_MEDIA_BACKEND_XEMU
-        && snapshot->xemu_ready;
+    ops = find_by_media(snapshot->media_backend);
+    return ops != NULL && ops->is_ready(snapshot);
 }
 
 void gdox_runtime_playback_prepare(
@@ -84,14 +207,15 @@ void gdox_runtime_playback_prepare(
     gdox_runtime_snapshot *snapshot
 )
 {
+    const gdox_playback_backend_ops *ops;
     gdox_error error;
 
-    if (runtime != NULL && snapshot != NULL
-        && snapshot->media_backend == GDOX_MEDIA_BACKEND_XENIA) {
-        (void)gdox_runtime_xenia_prepare(runtime, snapshot, &error);
-    } else if (runtime != NULL && snapshot != NULL
-        && snapshot->media_backend == GDOX_MEDIA_BACKEND_DOLPHIN) {
-        (void)gdox_runtime_dolphin_prepare(runtime, snapshot, &error);
+    if (runtime == NULL || snapshot == NULL) {
+        return;
+    }
+    ops = find_by_media(snapshot->media_backend);
+    if (ops != NULL && ops->prepare != NULL) {
+        (void)ops->prepare(runtime, snapshot, &error);
     }
 }
 
@@ -126,7 +250,7 @@ bool gdox_runtime_playback_start(
     gdox_error *error
 )
 {
-    gdox_runtime_playback_owner owner;
+    const gdox_playback_backend_ops *ops;
     bool started;
 
     gdox_error_clear(error);
@@ -139,7 +263,7 @@ bool gdox_runtime_playback_start(
         return false;
     }
     if (runtime->playback_owner != GDOX_RUNTIME_PLAYBACK_NONE
-        || runtime->xemu != NULL || runtime->xenia != NULL) {
+        || any_process_owned(runtime)) {
         gdox_error_set(
             error,
             GDOX_ERROR_INVALID_ARGUMENT,
@@ -155,20 +279,15 @@ bool gdox_runtime_playback_start(
         );
         return false;
     }
-    if (snapshot->media_backend == GDOX_MEDIA_BACKEND_XEMU) {
-        owner = GDOX_RUNTIME_PLAYBACK_XEMU;
-    } else if (snapshot->media_backend == GDOX_MEDIA_BACKEND_XENIA) {
-        owner = GDOX_RUNTIME_PLAYBACK_XENIA;
-    } else if (snapshot->media_backend == GDOX_MEDIA_BACKEND_DOLPHIN) {
-        owner = GDOX_RUNTIME_PLAYBACK_DOLPHIN;
-    } else {
+    ops = find_by_media(snapshot->media_backend);
+    if (ops == NULL) {
         gdox_error_set(
             error, GDOX_ERROR_INVALID_ARGUMENT, "media backend is unavailable"
         );
         return false;
     }
 
-    if (owner == GDOX_RUNTIME_PLAYBACK_XEMU) {
+    if (ops->owner == GDOX_RUNTIME_PLAYBACK_XEMU) {
         snapshot->phase = GDOX_RUNTIME_PREPARING;
         gdox_runtime_copy_text(
             snapshot->status,
@@ -189,19 +308,15 @@ bool gdox_runtime_playback_start(
         }
     }
 
-    runtime->playback_owner = owner;
-    started = owner == GDOX_RUNTIME_PLAYBACK_XEMU
-        ? gdox_runtime_xemu_start(runtime, error)
-        : owner == GDOX_RUNTIME_PLAYBACK_DOLPHIN
-            ? gdox_runtime_dolphin_start(runtime, error)
-            : gdox_runtime_xenia_start(runtime, error);
+    runtime->playback_owner = ops->owner;
+    started = ops->start(runtime, error);
     if (!started) {
-        if (!owner_has_process(runtime)) {
+        if (!ops->has_process(runtime)) {
             runtime->playback_owner = GDOX_RUNTIME_PLAYBACK_NONE;
         }
         return false;
     }
-    if (!owner_has_process(runtime)) {
+    if (!ops->has_process(runtime)) {
         runtime->playback_owner = GDOX_RUNTIME_PLAYBACK_NONE;
         set_missing_process_error(error);
         return false;
@@ -209,24 +324,19 @@ bool gdox_runtime_playback_start(
 
     snapshot->phase = GDOX_RUNTIME_PLAYING;
     gdox_runtime_copy_text(
-        snapshot->status,
-        sizeof(snapshot->status),
-        owner == GDOX_RUNTIME_PLAYBACK_XENIA
-            ? "Xenia is running"
-            : owner == GDOX_RUNTIME_PLAYBACK_DOLPHIN
-                ? "Dolphin is running" : "xemu is running"
+        snapshot->status, sizeof(snapshot->status), ops->running_status
     );
-    if (owner == GDOX_RUNTIME_PLAYBACK_XEMU
+    if (ops->owner == GDOX_RUNTIME_PLAYBACK_XEMU
         && runtime->xemu_save_migration.retained_due_to_rejected_migration) {
         gdox_runtime_copy_text(
             snapshot->notice,
             sizeof(snapshot->notice),
             "Legacy Xbox hard disk retained because migration was rejected. Playback is using the included HDD and available saved games."
         );
-    } else if (owner == GDOX_RUNTIME_PLAYBACK_XEMU
+    } else if (ops->owner == GDOX_RUNTIME_PLAYBACK_XEMU
         && runtime->xemu_save_migration.retained_due_to_unclassified) {
-        const uint32_t entries = runtime->xemu_save_migration
-            .unclassified_tdata_entries;
+        const uint32_t entries =
+            runtime->xemu_save_migration.unclassified_tdata_entries;
 
         (void)snprintf(
             snapshot->notice,
@@ -237,7 +347,7 @@ bool gdox_runtime_playback_start(
             (unsigned long long)runtime->xemu_save_migration
                 .unclassified_tdata_bytes
         );
-    } else if (owner == GDOX_RUNTIME_PLAYBACK_XEMU
+    } else if (ops->owner == GDOX_RUNTIME_PLAYBACK_XEMU
         && runtime->xemu_save_migration.retained_due_to_save_conflict) {
         gdox_runtime_copy_text(
             snapshot->notice,
@@ -266,6 +376,7 @@ bool gdox_runtime_playback_stop(
     gdox_error *error
 )
 {
+    const gdox_playback_backend_ops *ops;
     bool stopped;
 
     gdox_error_clear(error);
@@ -278,30 +389,27 @@ bool gdox_runtime_playback_stop(
         return false;
     }
     if (runtime->playback_owner == GDOX_RUNTIME_PLAYBACK_NONE) {
-        if (runtime->xemu != NULL || runtime->xenia != NULL || runtime->dolphin != NULL) {
+        if (any_process_owned(runtime)) {
             set_missing_process_error(error);
             return false;
         }
         return true;
     }
-    if (!owner_has_process(runtime)) {
+    ops = find_by_owner(runtime->playback_owner);
+    if (ops == NULL || !ops->has_process(runtime)) {
         runtime->playback_owner = GDOX_RUNTIME_PLAYBACK_NONE;
         set_missing_process_error(error);
         return false;
     }
 
-    stopped = runtime->playback_owner == GDOX_RUNTIME_PLAYBACK_XEMU
-        ? gdox_runtime_xemu_stop(runtime, error)
-        : runtime->playback_owner == GDOX_RUNTIME_PLAYBACK_DOLPHIN
-            ? gdox_runtime_dolphin_stop(runtime, error)
-            : gdox_runtime_xenia_stop(runtime, error);
+    stopped = ops->stop(runtime, error);
     if (!stopped) {
-        if (!owner_has_process(runtime)) {
+        if (!ops->has_process(runtime)) {
             runtime->playback_owner = GDOX_RUNTIME_PLAYBACK_NONE;
         }
         return false;
     }
-    if (owner_has_process(runtime)) {
+    if (ops->has_process(runtime)) {
         destroy_owned_process(runtime);
     } else {
         runtime->playback_owner = GDOX_RUNTIME_PLAYBACK_NONE;
@@ -329,6 +437,7 @@ bool gdox_runtime_playback_poll(
     gdox_error *error
 )
 {
+    const gdox_playback_backend_ops *ops;
     bool polled;
 
     gdox_error_clear(error);
@@ -339,31 +448,28 @@ bool gdox_runtime_playback_poll(
         );
         return false;
     }
-    if (!owner_has_process(runtime)) {
+    ops = find_by_owner(runtime->playback_owner);
+    if (ops == NULL || !ops->has_process(runtime)) {
         runtime->playback_owner = GDOX_RUNTIME_PLAYBACK_NONE;
         set_missing_process_error(error);
         return false;
     }
-    polled = runtime->playback_owner == GDOX_RUNTIME_PLAYBACK_XEMU
-        ? gdox_runtime_xemu_poll(runtime, running, exit_code, error)
-        : runtime->playback_owner == GDOX_RUNTIME_PLAYBACK_DOLPHIN
-            ? gdox_runtime_dolphin_poll(runtime, running, exit_code, error)
-            : gdox_runtime_xenia_poll(runtime, running, exit_code, error);
+    polled = ops->poll(runtime, running, exit_code, error);
     if (!polled) {
-        if (!owner_has_process(runtime)) {
+        if (!ops->has_process(runtime)) {
             runtime->playback_owner = GDOX_RUNTIME_PLAYBACK_NONE;
         }
         return false;
     }
     if (*running) {
-        if (!owner_has_process(runtime)) {
+        if (!ops->has_process(runtime)) {
             runtime->playback_owner = GDOX_RUNTIME_PLAYBACK_NONE;
             set_missing_process_error(error);
             return false;
         }
         return true;
     }
-    if (owner_has_process(runtime)) {
+    if (ops->has_process(runtime)) {
         destroy_owned_process(runtime);
     } else {
         runtime->playback_owner = GDOX_RUNTIME_PLAYBACK_NONE;
@@ -376,6 +482,7 @@ bool gdox_runtime_playback_shutdown(
     gdox_error *error
 )
 {
+    const gdox_playback_backend_ops *ops;
     gdox_error stop_error;
     bool stopped;
 
@@ -387,32 +494,29 @@ bool gdox_runtime_playback_shutdown(
         return false;
     }
     if (runtime->playback_owner == GDOX_RUNTIME_PLAYBACK_NONE) {
-        if (runtime->xemu != NULL || runtime->xenia != NULL) {
+        if (any_process_owned(runtime)) {
             set_missing_process_error(error);
             return false;
         }
         return true;
     }
-    if (!owner_has_process(runtime)) {
+    ops = find_by_owner(runtime->playback_owner);
+    if (ops == NULL || !ops->has_process(runtime)) {
         runtime->playback_owner = GDOX_RUNTIME_PLAYBACK_NONE;
         set_missing_process_error(error);
         return false;
     }
 
     gdox_error_clear(&stop_error);
-    stopped = runtime->playback_owner == GDOX_RUNTIME_PLAYBACK_XEMU
-        ? gdox_runtime_xemu_stop(runtime, &stop_error)
-        : runtime->playback_owner == GDOX_RUNTIME_PLAYBACK_DOLPHIN
-            ? gdox_runtime_dolphin_stop(runtime, &stop_error)
-            : gdox_runtime_xenia_stop(runtime, &stop_error);
-    if (stopped && owner_has_process(runtime)) {
+    stopped = ops->stop(runtime, &stop_error);
+    if (stopped && ops->has_process(runtime)) {
         destroy_owned_process(runtime);
-    } else if (!owner_has_process(runtime)) {
+    } else if (!ops->has_process(runtime)) {
         runtime->playback_owner = GDOX_RUNTIME_PLAYBACK_NONE;
     }
     if (!stopped) {
         if (gdox_error_is_set(&stop_error)) {
-            *error = stop_error;
+            gdox_error_copy(error, &stop_error);
         } else {
             gdox_error_set(
                 error,

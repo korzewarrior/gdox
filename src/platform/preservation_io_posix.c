@@ -1,4 +1,10 @@
+#if defined(__linux__)
+#define _GNU_SOURCE
+#elif defined(__APPLE__)
+#define _DARWIN_C_SOURCE
+#else
 #define _POSIX_C_SOURCE 200809L
+#endif
 
 #include "core/ports/preservation_io.h"
 
@@ -213,6 +219,25 @@ bool gdox_preservation_path_commit(
     gdox_error *error
 )
 {
+#if defined(__linux__) && defined(RENAME_NOREPLACE)
+    /* Atomic non-overwriting rename works on both POSIX and FAT/exFAT filesystems. */
+    if (renameat2(AT_FDCWD, temporary_path, AT_FDCWD, final_path,
+            RENAME_NOREPLACE) == 0) {
+        return true;
+    }
+    if (errno != ENOSYS && errno != EINVAL && errno != EOPNOTSUPP) {
+        set_errno_error(error, "could not commit preservation output", errno);
+        return false;
+    }
+#elif defined(__APPLE__)
+    if (renamex_np(temporary_path, final_path, RENAME_EXCL) == 0) {
+        return true;
+    }
+    if (errno != ENOTSUP && errno != EINVAL) {
+        set_errno_error(error, "could not commit preservation output", errno);
+        return false;
+    }
+#endif
     if (link(temporary_path, final_path) != 0) {
         set_errno_error(error, "could not commit preservation output", errno);
         return false;

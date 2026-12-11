@@ -1,5 +1,7 @@
 #include "app/app.h"
 #include "app/runtime.h"
+#include "platform/user_storage.h"
+#include "platform/user_storage.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -50,8 +52,11 @@ void gdox_app_tick(gdox_app *app)
     if (app == NULL || app->runtime == NULL) {
         return;
     }
-    gdox_runtime_copy_snapshot(app->runtime, &app->snapshot);
-    app->snapshot.page = page;
+    if (gdox_runtime_copy_snapshot_if_changed(
+            app->runtime, &app->snapshot_generation, &app->snapshot
+        )) {
+        app->snapshot.page = page;
+    }
 }
 bool gdox_app_shutdown(gdox_app *app, gdox_error *error)
 {
@@ -83,7 +88,7 @@ bool gdox_app_shutdown(gdox_app *app, gdox_error *error)
         gdox_app_copy(
             app->snapshot.notice,
             sizeof(app->snapshot.notice),
-            error->message
+            gdox_error_message(error)
         );
     }
     return false;
@@ -108,6 +113,14 @@ void gdox_app_set_auto_start(gdox_app *app, bool enabled)
     if (app != NULL) {
         app->snapshot.settings.auto_start = enabled;
         gdox_runtime_set_auto_start(app->runtime, enabled);
+    }
+}
+
+void gdox_app_set_theme(gdox_app *app, uint8_t theme)
+{
+    if (app != NULL && theme <= GDOX_THEME_GDOX) {
+        app->snapshot.settings.theme = theme;
+        gdox_runtime_set_theme(app->runtime, theme);
     }
 }
 
@@ -162,6 +175,15 @@ bool gdox_app_open_disc_image(gdox_app *app, const char *path)
 {
     return app != NULL && app->runtime != NULL
         && gdox_runtime_open_disc_image(app->runtime, path);
+}
+
+bool gdox_app_data_path(const char *relative, char *output, size_t capacity)
+{
+    char path[GDOX_STORAGE_PATH_CAPACITY];
+    gdox_error error;
+
+    return output != NULL && gdox_user_data_path(relative, path, &error)
+        && (size_t)snprintf(output, capacity, "%s", path) < capacity;
 }
 
 void gdox_app_use_physical_disc(gdox_app *app)
@@ -237,4 +259,21 @@ bool gdox_app_import_bios(gdox_app *app, const char *path)
 {
     return app != NULL && app->runtime != NULL
         && gdox_runtime_import_bios(app->runtime, path);
+}
+
+bool gdox_app_cover_cache_directory(char *output, size_t capacity)
+{
+    char directory[GDOX_STORAGE_PATH_CAPACITY];
+    gdox_error error;
+
+    if (output == NULL || capacity == 0U) {
+        return false;
+    }
+    output[0] = '\0';
+    if (!gdox_user_data_path("covers", directory, &error)
+        || !gdox_storage_ensure_directory(directory, &error)) {
+        return false;
+    }
+    gdox_app_copy(output, capacity, directory);
+    return output[0] != '\0';
 }

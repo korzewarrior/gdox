@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(
     gdox
-    VERSION 0.3.4
+    VERSION 0.4.0
     DESCRIPTION "Play supported Xbox, GameCube and Wii discs directly from optical drives"
     LANGUAGES C CXX
 )
@@ -21,8 +21,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
 endif()
 option(GDOX_BUILD_GAMECUBE "Build Linux GameCube and Wii direct-disc playback" ${GDOX_GAMECUBE_DEFAULT})
 option(GDOX_BUILD_OPTICAL "Build optical-drive services" ON)
+option(GDOX_BUILD_REMOTE_OPERATOR "Build operator remote SCSI transport client" OFF)
 option(GDOX_FETCH_RAYLIB "Fetch raylib when no compatible system package exists" ON)
 option(GDOX_REQUIRE_LIBUSB "Fail instead of building a Linux optical stub" OFF)
+option(GDOX_USE_FREETYPE "Rasterize UI fonts with system FreeType" OFF)
 option(GDOX_USE_SYSTEM_RAYLIB "Prefer an installed raylib library" ON)
 option(GDOX_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 

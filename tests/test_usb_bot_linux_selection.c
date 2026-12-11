@@ -66,8 +66,8 @@ int main(void)
     check(error.code == GDOX_ERROR_NOT_FOUND && open_calls == 0U,
            "serial replacement cannot claim a different physical unit");
     enumerations = 0U;
-    check(!gdox_usb_bot_open_device(GDOX_USB_BOT_GP57,
-        "linux-usb:1:1:serial", &transport, &error), "GP57 is Windows-only");
+    check(!gdox_usb_bot_open_device(GDOX_SATA_ASUS_MT1862,
+        "linux-usb:1:1:serial", &transport, &error), "native SATA is Windows-only");
     check(error.code == GDOX_ERROR_UNSUPPORTED && enumerations == 0U,
            "unsupported profile is rejected before USB access");
     return failures == 0U ? 0 : 1;

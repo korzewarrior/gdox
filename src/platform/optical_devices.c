@@ -203,8 +203,13 @@ static bool open_selected_media(
             info->profile = GDOX_OPTICAL_MEDIA_XGD2;
             info->game_partition_lba = GDOX_XGD2_GAME_PARTITION_LBA;
         } else if (asus_media != GDOX_ASUS_NR09_MEDIA_XGD1) {
-            gdox_error_set(error, GDOX_ERROR_INTERNAL,
-                "selected ASUS media profile has no optical mapping");
+            gdox_error cleanup_error;
+            if (!gdox_source_close(source, &cleanup_error)) {
+                gdox_error_copy(error, &cleanup_error);
+            } else {
+                gdox_error_set(error, GDOX_ERROR_INTERNAL,
+                    "selected ASUS media profile has no optical mapping");
+            }
             return false;
         }
         return true;
@@ -233,10 +238,16 @@ static bool open_selected_media(
             info->profile = GDOX_OPTICAL_MEDIA_XGD3;
             info->game_partition_lba = mt_media->game_partition_lba;
             break;
-        default:
-            gdox_error_set(error, GDOX_ERROR_INTERNAL,
-                "selected media profile has no optical mapping");
+        default: {
+            gdox_error cleanup_error;
+            if (!gdox_source_close(source, &cleanup_error)) {
+                gdox_error_copy(error, &cleanup_error);
+            } else {
+                gdox_error_set(error, GDOX_ERROR_INTERNAL,
+                    "selected media profile has no optical mapping");
+            }
             return false;
+        }
     }
     return true;
 }

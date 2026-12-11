@@ -377,7 +377,7 @@ bool gdox_optical_eject(
         gdox_error_set(
             error,
             GDOX_ERROR_UNSUPPORTED,
-            "the ASUS SDRW-08D1S-U tray must be operated manually"
+            "operate the selected drive's tray manually"
         );
         return false;
     }

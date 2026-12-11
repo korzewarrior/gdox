@@ -32,7 +32,8 @@ bool gdox_gp63_gamecube_open_selected(const gdox_optical_device *device,
     if (!gdox_gp63_sg_linux_open_device(device, &transport, error)) {
         /* SG is optional for existing Xbox support. Never fall through after
          * an I/O/ownership failure, which could detach another reader. */
-        if (error->code == GDOX_ERROR_NOT_FOUND || error->code == GDOX_ERROR_UNSUPPORTED) {
+        const gdox_error_code code = gdox_error_code_of(error);
+        if (code == GDOX_ERROR_NOT_FOUND || code == GDOX_ERROR_UNSUPPORTED) {
             gdox_error_clear(error);
             return true;
         }
@@ -51,7 +52,7 @@ bool gdox_gp63_gamecube_open_selected(const gdox_optical_device *device,
     }
     if (gdox_scsi_transport_is_valid(&transport)
         && !gdox_scsi_transport_close(&transport, &cleanup)) {
-        *error = cleanup;
+        gdox_error_copy(error, &cleanup);
         return false;
     }
     return success;

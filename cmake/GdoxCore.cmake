@@ -3,6 +3,7 @@ add_library(
     STATIC
         ${GDOX_LIVE_DISC_SOURCES}
         ${GDOX_XBOX360_MEDIA_SOURCES}
+        ${GDOX_NINTENDO_MEDIA_SOURCES}
 )
 add_library(gdox::media ALIAS gdox_media_core)
 target_include_directories(

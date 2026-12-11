@@ -97,8 +97,16 @@ bool gdox_dolphin_launch(const gdox_dolphin_runtime *runtime,
     result = posix_spawn(&process->child, runtime->launcher, NULL, NULL,
         arguments, environ);
     if (result != 0) {
+        gdox_error cleanup_error;
         process->child = 0;
-        gdox_error_set(error, GDOX_ERROR_IO, "Could not start bundled Dolphin");
+        if (gdox_disc_bridge_close(process->bridge, &cleanup_error)) {
+            process->bridge = NULL;
+            free(process);
+            *output = NULL;
+            gdox_error_set(error, GDOX_ERROR_IO, "Could not start bundled Dolphin");
+        } else {
+            gdox_error_copy(error, &cleanup_error);
+        }
         return false;
     }
     return true;

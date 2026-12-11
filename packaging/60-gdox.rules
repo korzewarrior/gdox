@@ -19,3 +19,6 @@ SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="152e", ATTR{idPro
 # The exact ASUS SDRW-08D1S-U A202 backend uses the decoded NR09 volatile
 # memory interface through its Initio USB bridge. No firmware is flashed.
 SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="13fd", ATTR{idProduct}=="1640", TAG+="uaccess", MODE="0660"
+
+# HP DVD RW AD-7701H 2.85 USB bridge (Initio 13fd:0840), volatile RAM only.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="13fd", ATTR{idProduct}=="0840", TAG+="uaccess", MODE="0660"

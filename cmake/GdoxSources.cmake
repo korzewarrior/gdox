@@ -29,6 +29,12 @@ set(
     "${GDOX_ROOT}/src/core/x360.c"
 )
 
+# Nintendo GameCube and Wii disc decoding and validation, independent of drive.
+set(
+    GDOX_NINTENDO_MEDIA_SOURCES
+    "${GDOX_ROOT}/src/core/nintendo_disc.c"
+)
+
 # MT1887 optical services shared by desktop and Android hosts.
 set(
     GDOX_MT1887_OPTICAL_SOURCES

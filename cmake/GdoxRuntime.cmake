@@ -2,6 +2,7 @@ add_library(
     gdox_desktop_runtime
     STATIC
         src/app/app.c
+        src/app/drive_diagnostics.c
         src/app/physical_media_monitor.c
         src/app/runtime.c
         src/app/runtime_actions.c

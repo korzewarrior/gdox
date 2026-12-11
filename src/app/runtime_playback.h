@@ -3,6 +3,7 @@
 
 #include "app/runtime_internal.h"
 
+const char *gdox_runtime_playback_backend_name(gdox_media_backend backend);
 bool gdox_runtime_playback_running(const gdox_runtime *runtime);
 bool gdox_runtime_playback_ready(const gdox_runtime_snapshot *snapshot);
 void gdox_runtime_playback_prepare(

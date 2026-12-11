@@ -44,6 +44,9 @@ typedef struct gdox_usb_bot_context {
     libusb_context *library;
     libusb_device_handle *handle;
     uint32_t tag;
+    int interface_number;
+    uint8_t bulk_in;
+    uint8_t bulk_out;
     bool claimed;
 #if defined(__linux__) && !defined(__ANDROID__)
     gdox_usb_bot_identity identity;
@@ -149,6 +152,63 @@ static bool transport_is_claimed(
     return false;
 }
 
+static void discover_bot_endpoints(gdox_usb_bot_context *usb)
+{
+    struct libusb_config_descriptor *config = NULL;
+    uint8_t iface_index;
+
+    usb->interface_number = GDOX_USB_INTERFACE;
+    usb->bulk_in = GDOX_USB_BULK_IN;
+    usb->bulk_out = GDOX_USB_BULK_OUT;
+    if (usb->handle == NULL) {
+        return;
+    }
+    if (libusb_get_active_config_descriptor(
+            libusb_get_device(usb->handle), &config
+        ) != LIBUSB_SUCCESS || config == NULL) {
+        return;
+    }
+    for (iface_index = 0U; iface_index < config->bNumInterfaces; ++iface_index) {
+        const struct libusb_interface *iface = &config->interface[iface_index];
+        int alt_index;
+        for (alt_index = 0; alt_index < iface->num_altsetting; ++alt_index) {
+            const struct libusb_interface_descriptor *alt =
+                &iface->altsetting[alt_index];
+            uint8_t ep_index;
+            uint8_t found_in = 0U;
+            uint8_t found_out = 0U;
+            if (alt->bInterfaceClass != LIBUSB_CLASS_MASS_STORAGE
+                || alt->bInterfaceProtocol != 0x50U) {
+                continue;
+            }
+            for (ep_index = 0U; ep_index < alt->bNumEndpoints; ++ep_index) {
+                const struct libusb_endpoint_descriptor *ep =
+                    &alt->endpoint[ep_index];
+                if ((ep->bmAttributes & LIBUSB_TRANSFER_TYPE_MASK)
+                    != LIBUSB_TRANSFER_TYPE_BULK) {
+                    continue;
+                }
+                if ((ep->bEndpointAddress & LIBUSB_ENDPOINT_DIR_MASK)
+                    == LIBUSB_ENDPOINT_IN) {
+                    if (found_in == 0U) {
+                        found_in = ep->bEndpointAddress;
+                    }
+                } else if (found_out == 0U) {
+                    found_out = ep->bEndpointAddress;
+                }
+            }
+            if (found_in != 0U && found_out != 0U) {
+                usb->interface_number = alt->bInterfaceNumber;
+                usb->bulk_in = found_in;
+                usb->bulk_out = found_out;
+                libusb_free_config_descriptor(config);
+                return;
+            }
+        }
+    }
+    libusb_free_config_descriptor(config);
+}
+
 static bool reset_claimed_bot(
     gdox_usb_bot_context *usb,
     gdox_error *error
@@ -168,7 +228,7 @@ static bool reset_claimed_bot(
         request_type,
         0xffU,
         0U,
-        GDOX_USB_INTERFACE,
+        (uint16_t)usb->interface_number,
         NULL,
         0U,
         5000U
@@ -177,12 +237,12 @@ static bool reset_claimed_bot(
         set_usb_error(error, "USB Bulk-Only reset", result);
         return false;
     }
-    result = libusb_clear_halt(usb->handle, GDOX_USB_BULK_IN);
+    result = libusb_clear_halt(usb->handle, usb->bulk_in);
     if (result != LIBUSB_SUCCESS) {
         set_usb_error(error, "clear USB bulk-in halt", result);
         return false;
     }
-    result = libusb_clear_halt(usb->handle, GDOX_USB_BULK_OUT);
+    result = libusb_clear_halt(usb->handle, usb->bulk_out);
     if (result != LIBUSB_SUCCESS) {
         set_usb_error(error, "clear USB bulk-out halt", result);
         return false;
@@ -198,19 +258,20 @@ static bool claim_bot_interface(
 {
     int result;
 
+    discover_bot_endpoints(usb);
     result = libusb_set_auto_detach_kernel_driver(usb->handle, 1);
     if (result != LIBUSB_SUCCESS && result != LIBUSB_ERROR_NOT_SUPPORTED) {
         set_usb_error(error, "enable automatic USB driver handoff", result);
         return false;
     }
-    result = libusb_claim_interface(usb->handle, GDOX_USB_INTERFACE);
+    result = libusb_claim_interface(usb->handle, usb->interface_number);
     if (result != LIBUSB_SUCCESS) {
         set_usb_error(error, "claim USB mass-storage interface", result);
         return false;
     }
     usb->claimed = true;
     if (!reset_claimed_bot(usb, error)) {
-        (void)libusb_release_interface(usb->handle, GDOX_USB_INTERFACE);
+        (void)libusb_release_interface(usb->handle, usb->interface_number);
         usb->claimed = false;
         return false;
     }
@@ -227,9 +288,10 @@ static bool claim_bot_interface_for_identity(
 {
     gdox_libusb_handoff_result result;
 
+    discover_bot_endpoints(usb);
     if (!gdox_libusb_handoff_claim(
             usb->handle,
-            GDOX_USB_INTERFACE,
+            usb->interface_number,
             &usb->handoff,
             &result
         )) {
@@ -256,7 +318,7 @@ static bool discard_usb_handle(
     usb->handoff.interface_claimed = usb->claimed;
     restored = gdox_libusb_handoff_discard(
         usb->handle,
-        GDOX_USB_INTERFACE,
+        usb->interface_number,
         &usb->handoff,
         &result
     );
@@ -283,7 +345,7 @@ static bool reopen_bot_interface(
 
     gdox_error_clear(&last);
     if (!discard_usb_handle(usb, &last)) {
-        *error = last;
+        gdox_error_copy(error, &last);
         return false;
     }
     for (attempt = 0U; attempt < GDOX_USB_REOPEN_ATTEMPTS; ++attempt) {
@@ -299,7 +361,7 @@ static bool reopen_bot_interface(
             gdox_sleep_ms(GDOX_USB_REOPEN_DELAY_MS);
         }
     }
-    *error = last;
+    gdox_error_copy(error, &last);
     return false;
 }
 #endif
@@ -312,7 +374,7 @@ static bool reset_bot(void *context, gdox_error *error)
     if (usb->handle != NULL && usb->claimed) {
         const int kernel_driver = libusb_kernel_driver_active(
             usb->handle,
-            GDOX_USB_INTERFACE
+            usb->interface_number
         );
         if (kernel_driver == 1 || kernel_driver == LIBUSB_ERROR_NO_DEVICE) {
             return reopen_bot_interface(usb, error);
@@ -369,7 +431,7 @@ static bool send_cbw(
     memcpy(cbw + 15U, cdb, cdb_bytes);
     result = libusb_bulk_transfer(
         usb->handle,
-        GDOX_USB_BULK_OUT,
+        usb->bulk_out,
         cbw,
         (int)sizeof(cbw),
         &sent,
@@ -449,7 +511,7 @@ static bool receive_csw(
 
     result = libusb_bulk_transfer(
         usb->handle,
-        GDOX_USB_BULK_IN,
+        usb->bulk_in,
         csw,
         (int)sizeof(csw),
         &received,
@@ -520,14 +582,14 @@ static bool usb_command_in(
     }
     result = libusb_bulk_transfer(
         usb->handle,
-        GDOX_USB_BULK_IN,
+        usb->bulk_in,
         output,
         (int)output_bytes,
         &received,
         timeout_ms
     );
     if (result == LIBUSB_ERROR_PIPE) {
-        result = libusb_clear_halt(usb->handle, GDOX_USB_BULK_IN);
+        result = libusb_clear_halt(usb->handle, usb->bulk_in);
         if (result != LIBUSB_SUCCESS) {
             set_usb_error(error, "clear failed USB data-in phase", result);
             return false;
@@ -605,14 +667,14 @@ static bool usb_command_out(
     }
     result = libusb_bulk_transfer(
         usb->handle,
-        GDOX_USB_BULK_OUT,
+        usb->bulk_out,
         (uint8_t *)input,
         (int)input_bytes,
         &sent,
         timeout_ms
     );
     if (result == LIBUSB_ERROR_PIPE) {
-        result = libusb_clear_halt(usb->handle, GDOX_USB_BULK_OUT);
+        result = libusb_clear_halt(usb->handle, usb->bulk_out);
         if (result != LIBUSB_SUCCESS) {
             set_usb_error(error, "clear failed USB data-out phase", result);
             return false;
@@ -685,7 +747,7 @@ static bool usb_prepare_close(void *context, gdox_error *error)
     usb->handoff.interface_claimed = usb->claimed;
     if (!gdox_libusb_handoff_restore(
             usb->handle,
-            GDOX_USB_INTERFACE,
+            usb->interface_number,
             &usb->handoff,
             &handoff_result
         )) {
@@ -726,7 +788,7 @@ static bool usb_close(void *context, gdox_error *error)
 #endif
 #if !defined(__linux__) || defined(__ANDROID__)
     if (usb->claimed) {
-        release_result = libusb_release_interface(usb->handle, GDOX_USB_INTERFACE);
+        release_result = libusb_release_interface(usb->handle, usb->interface_number);
         usb->claimed = false;
     }
 #endif

@@ -222,24 +222,38 @@ static bool direct_read_at(
         return false;
     }
     aligned_bytes = (size_t)block_count * GDOX_LOGICAL_SECTOR_BYTES;
-    aligned = malloc(aligned_bytes);
-    if (aligned == NULL) {
-        gdox_error_set(error, GDOX_ERROR_INTERNAL, "could not allocate aligned read buffer");
-        return false;
+    {
+        uint8_t stack_buffer[32U * GDOX_LOGICAL_SECTOR_BYTES];
+        bool heap_allocated = false;
+
+        if (aligned_bytes <= sizeof(stack_buffer)) {
+            aligned = stack_buffer;
+        } else {
+            aligned = malloc(aligned_bytes);
+            if (aligned == NULL) {
+                gdox_error_set(error, GDOX_ERROR_INTERNAL, "could not allocate aligned read buffer");
+                return false;
+            }
+            heap_allocated = true;
+        }
+        if (!gdox_source_read(
+                &direct->source,
+                first_sector,
+                (uint32_t)block_count,
+                aligned,
+                aligned_bytes,
+                error
+            )) {
+            if (heap_allocated) {
+                free(aligned);
+            }
+            return false;
+        }
+        memcpy(output, aligned + within, readable);
+        if (heap_allocated) {
+            free(aligned);
+        }
     }
-    if (!gdox_source_read(
-            &direct->source,
-            first_sector,
-            (uint32_t)block_count,
-            aligned,
-            aligned_bytes,
-            error
-        )) {
-        free(aligned);
-        return false;
-    }
-    memcpy(output, aligned + within, readable);
-    free(aligned);
     *read_bytes = readable;
     return true;
 }

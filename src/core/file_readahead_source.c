@@ -241,14 +241,14 @@ static uint64_t next_use_stamp(file_readahead_context *context)
     return context->use_counter;
 }
 
-static size_t find_cached_request(
+static size_t find_slot_covering_sector(
     const file_readahead_context *context,
     uint64_t epoch,
-    uint64_t lba,
-    uint32_t blocks
+    uint64_t lba
 )
 {
-    const uint64_t request_end = lba + blocks;
+    size_t best = SIZE_MAX;
+    uint64_t best_end = 0U;
     size_t index;
 
     for (index = 0U; index < context->slot_count; ++index) {
@@ -256,19 +256,23 @@ static size_t find_cached_request(
 
         if (slot->valid && slot->epoch == epoch
             && lba >= slot->start_sector
-            && request_end <= slot->start_sector + slot->blocks) {
-            return index;
+            && lba < slot->start_sector + slot->blocks) {
+            const uint64_t end = slot->start_sector + slot->blocks;
+            if (end > best_end) {
+                best = index;
+                best_end = end;
+            }
         }
     }
-    return SIZE_MAX;
+    return best;
 }
 
-static bool copy_cached_request(
+static bool copy_cached_prefix(
     file_readahead_context *context,
     uint64_t lba,
     uint32_t blocks,
     uint8_t *output,
-    bool *found,
+    uint32_t *copied_blocks,
     gdox_error *error
 )
 {
@@ -276,27 +280,39 @@ static bool copy_cached_request(
         &context->cache_epoch,
         memory_order_acquire
     );
-    const size_t slot_index = find_cached_request(
-        context,
-        epoch,
-        lba,
-        blocks
-    );
-    file_cache_slot *slot;
+    uint32_t done = 0U;
 
-    *found = false;
-    if (slot_index == SIZE_MAX) {
+    *copied_blocks = 0U;
+    while (done < blocks) {
+        const uint64_t current = lba + done;
+        const size_t slot_index =
+            find_slot_covering_sector(context, epoch, current);
+        file_cache_slot *slot;
+        uint32_t available;
+        uint32_t take;
+
+        if (slot_index == SIZE_MAX) {
+            break;
+        }
+        slot = &context->slots[slot_index];
+        available = (uint32_t)(slot->start_sector + slot->blocks - current);
+        take = blocks - done;
+        if (take > available) {
+            take = available;
+        }
+        memcpy(
+            output + (size_t)done * GDOX_LOGICAL_SECTOR_BYTES,
+            slot_data(context, slot_index)
+                + (size_t)(current - slot->start_sector)
+                    * GDOX_LOGICAL_SECTOR_BYTES,
+            (size_t)take * GDOX_LOGICAL_SECTOR_BYTES
+        );
+        slot->last_used = next_use_stamp(context);
+        done += take;
+    }
+    if (done == 0U) {
         return true;
     }
-    slot = &context->slots[slot_index];
-    memcpy(
-        output,
-        slot_data(context, slot_index)
-            + (size_t)(lba - slot->start_sector)
-                * GDOX_LOGICAL_SECTOR_BYTES,
-        (size_t)blocks * GDOX_LOGICAL_SECTOR_BYTES
-    );
-    slot->last_used = next_use_stamp(context);
     if (request_cancelled(context, error)) {
         return false;
     }
@@ -306,7 +322,7 @@ static bool copy_cached_request(
         )) {
         return true;
     }
-    *found = true;
+    *copied_blocks = done;
     return true;
 }
 
@@ -602,7 +618,11 @@ static bool readahead_read(
     size_t extent_index = 0U;
     uint64_t extent_end;
     bool contained;
-    bool cache_hit;
+    uint32_t cached_blocks = 0U;
+    uint64_t read_lba;
+    uint32_t read_blocks;
+    uint8_t *read_output;
+    size_t read_bytes;
     bool first_touch;
     bool continuing;
     bool success;
@@ -617,49 +637,54 @@ static bool readahead_read(
         &extent_index,
         &extent_end
     );
-    if (!copy_cached_request(
+    if (!copy_cached_prefix(
             context,
             lba,
             blocks,
             output,
-            &cache_hit,
+            &cached_blocks,
             error
         )) {
         return false;
     }
-    if (cache_hit) {
+    if (cached_blocks == blocks) {
         return !request_cancelled(context, error);
     }
+    read_lba = lba + cached_blocks;
+    read_blocks = blocks - cached_blocks;
+    read_output = output + (size_t)cached_blocks * GDOX_LOGICAL_SECTOR_BYTES;
+    read_bytes = output_bytes
+        - (size_t)cached_blocks * GDOX_LOGICAL_SECTOR_BYTES;
     first_touch = contained && mark_extent_touched(context, extent_index);
-    continuing = contained && continues_cached_extent(
+    continuing = contained && (cached_blocks != 0U || continues_cached_extent(
         context,
         atomic_load_explicit(
             &context->cache_epoch,
             memory_order_acquire
         ),
         extent_index,
-        lba
-    );
+        read_lba
+    ));
     if ((first_touch || continuing)
-        && blocks < context->max_window_blocks) {
+        && read_blocks < context->max_window_blocks) {
         success = bounded_window_read(
             context,
-            lba,
-            blocks,
+            read_lba,
+            read_blocks,
             extent_end,
             source_end,
             extent_index,
-            output,
-            output_bytes,
+            read_output,
+            read_bytes,
             error
         );
     } else {
         success = exact_read(
             context,
-            lba,
-            blocks,
-            output,
-            output_bytes,
+            read_lba,
+            read_blocks,
+            read_output,
+            read_bytes,
             contained,
             extent_index,
             error

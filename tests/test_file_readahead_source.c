@@ -379,8 +379,16 @@ static void test_sequential_reads_cross_cache_windows(void)
     GDOX_TEST_CHECK(audit.read_count == 2U);
     GDOX_TEST_CHECK(audit.reads[0].lba == 10U);
     GDOX_TEST_CHECK(audit.reads[0].blocks == 32U);
-    GDOX_TEST_CHECK(audit.reads[1].lba == 37U);
-    GDOX_TEST_CHECK(audit.reads[1].blocks == 17U);
+    GDOX_TEST_CHECK(audit.reads[1].lba == 42U);
+    GDOX_TEST_CHECK(audit.reads[1].blocks == 12U);
+    /* Re-reading across the slot boundary stitches both slots with zero drive I/O. */
+    GDOX_TEST_CHECK(read_blocks(&source, 37U, 9U, output, &error));
+    GDOX_TEST_CHECK(memcmp(
+        output,
+        audit.bytes + (size_t)37U * GDOX_LOGICAL_SECTOR_BYTES,
+        (size_t)9U * GDOX_LOGICAL_SECTOR_BYTES
+    ) == 0);
+    GDOX_TEST_CHECK(audit.read_count == 2U);
     GDOX_TEST_CHECK(gdox_source_close(&source, &error));
     free(audit.bytes);
 }

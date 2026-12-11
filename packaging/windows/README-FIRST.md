@@ -12,7 +12,7 @@ menu to open the window or quit cleanly.
 xbox 360 playback uses the reviewed Xenia runtimes with save-only content
 isolation. transient Xenia state uses a GDOX-owned session directory that is
 removed during teardown and recovery. supported physical drives and disc
-formats are listed at https://gdox.korze.org/drives/. original xbox discs
+formats are listed at https://signalspike.games/tools/gdox/#drives. original xbox discs
 continue to use xemu.
 
 keep this folder together. firmware, EEPROM, settings, and supported save data

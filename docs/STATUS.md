@@ -55,8 +55,8 @@ AD-7701H, and the native SATA ASUS DRW-24D5MT remain experimental:
 | `HL-DT-ST DVDRAM GP08NU10 JE01`, Prolific PL-2507 USB `152e:2507` | find, volatile activation, and xbox-sector read confirmed externally |
 | `ASUS SDRW-08D1S-U A202`, Initio USB `13fd:1640` | original Xbox live play and restoration validated on windows 11 with the stock driver |
 | `ASUS DRW-24D5MT 2.00`, native SATA on Windows | XGD2 Wave 2 activation, game-sector reads, and restoration validated through the diagnostic transport; Assassin's Creed playback reported by Hexode on Windows; see `ASUS_MT1862.md` |
-| `HL-DT-ST DVDRAM GP57EB40 PB00`, USB `0e8d:1887` on Windows | XGD2 Wave 2 activation, game-sector reads, and restoration verified through diagnostics; gameplay pending; see `GP57EB40_PB00.md` |
-| `hp DVD RW AD-7701H 2.85`, USB `13fd:0840` on Windows | XGD1 directory, complete executable, 64 KiB reads across both layers and restoration verified through diagnostics; Unreal Championship launch reported with low frame rate; see `AD7701H.md` |
+| `HL-DT-ST DVDRAM GP57EB40 PB00`, USB `0e8d:1887` | XGD2 Wave 2 activation, game-sector reads, and restoration verified through diagnostics on Windows; USB discovery enabled cross-platform; gameplay pending; see `GP57EB40_PB00.md` |
+| `hp DVD RW AD-7701H 2.85`, USB `13fd:0840` | XGD1 directory, complete executable, 64 KiB reads across both layers and restoration verified through diagnostics on Windows; USB discovery enabled cross-platform; Unreal Championship launch reported; see `AD7701H.md` |
 
 similar retail names, firmware revisions, bridges, and internal mechanisms are
 not implied compatible. `GP65NB60 PB01` is not supported. other drives need
@@ -69,7 +69,7 @@ Xbox 360 physical validation is narrower:
 | `HL-DT-ST DVDRAM GP63EX70 RF02`, USB `0e8d:1887` | XGD2 Wave 1, XGD2 Wave 2, and XGD3 | controllable gameplay validated on the host combinations in `XBOX360.md` |
 | `ASUS SDRW-08D1S-U A202`, Initio USB `13fd:1640` | XGD2 | reader, sustained stream, rendered startup, and restoration validated on Linux through Proton; stable tested-title execution not established |
 | `ASUS DRW-24D5MT 2.00`, native SATA on Windows | XGD2 Wave 2 only | experimental reader and restoration validated remotely; Assassin's Creed playback reported by Hexode on Windows |
-| `HL-DT-ST DVDRAM GP57EB40 PB00`, USB `0e8d:1887` on Windows | XGD2 Wave 2 only | experimental reader and restoration verified remotely; gameplay pending |
+| `HL-DT-ST DVDRAM GP57EB40 PB00`, USB `0e8d:1887` | XGD2 Wave 2 only | experimental reader and restoration verified remotely on Windows; gameplay pending |
 
 ## GameCube validation
 

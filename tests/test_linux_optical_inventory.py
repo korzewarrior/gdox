@@ -41,6 +41,7 @@ def main() -> None:
         first = optical(1, "DVDRAM GP63EX70", "RF02")
         optical(2, "DVDRAM GP63EX70", "RF02")
         optical(3, "DVDRAM GP57EB40", "PB00")
+        optical(4, "DVDRAM GP57EB40", "ZZ99")
 
         def run(capacity: int = 8, media: bool = False, excluded: tuple[str, ...] = ()):
             result = subprocess.run(
@@ -52,17 +53,21 @@ def main() -> None:
             return result, lines[0], {line[3]: line for line in lines[1:]}
 
         result, status, devices = run()
-        assert result.returncode == 0 and status[2:4] == ["3", "0"], (result, status)
-        a, b, unsupported = devices["/dev/sr0"], devices["/dev/sr1"], devices["/dev/sr2"]
+        assert result.returncode == 0 and status[2:4] == ["4", "0"], (result, status)
+        a, b, gp57, unsupported = (
+            devices["/dev/sr0"], devices["/dev/sr1"],
+            devices["/dev/sr2"], devices["/dev/sr3"],
+        )
         assert a[1] == b[1] == "0" and a[2] != b[2], devices
+        assert gp57[1] == "6", gp57
         assert unsupported[1] != "0" and unsupported[1] != "6", unsupported
         assert all(row[4:] == ["1", "1", "0"] for row in devices.values()), devices
         original_id = a[2]
-        result, status, filtered = run(media=True, excluded=(a[2], b[2]))
-        assert result.returncode == 0 and status[2:4] == ["3", "1"], (result, status)
-        assert Path(status[5]).name == "sr2" and len(filtered) == 3, (status, filtered)
+        result, status, filtered = run(media=True, excluded=(a[2], b[2], gp57[2]))
+        assert result.returncode == 0 and status[2:4] == ["4", "1"], (result, status)
+        assert Path(status[5]).name == "sr3" and len(filtered) == 4, (status, filtered)
         result, status, _ = run(media=True, excluded=(a[2],))
-        assert result.returncode == 0 and status[3] == "2", (result, status)
+        assert result.returncode == 0 and status[3] == "3", (result, status)
         result, status, _ = run(media=False, excluded=(a[2],))
         assert result.returncode == 0 and status[3] == "0", (result, status)
         # Device numbers may change while topology and serial remain stable.
@@ -74,7 +79,7 @@ def main() -> None:
         result, _, devices = run()
         assert devices["/dev/sr7"][2] != original_id, devices
         result, status, _ = run(media=True)
-        assert result.returncode == 0 and int(status[3]) == 3, (result, status)
+        assert result.returncode == 0 and int(status[3]) == 4, (result, status)
         result, status, _ = run(capacity=1)
         assert result.returncode != 0 and status[2] == "1" and "capacity" in result.stderr, result
         result, status, _ = run(capacity=0)

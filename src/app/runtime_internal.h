@@ -49,14 +49,13 @@ struct gdox_runtime {
     bool setup_request_pending;
     bool preferences_dirty;
     bool preferences_save_requested;
+    atomic_uint_fast64_t snapshot_generation;
     gdox_runtime_snapshot snapshot;
     gdox_runtime_media_session media;
     gdox_runtime_playback_owner playback_owner;
-    union {
-        gdox_emulator_process *xemu;
-        gdox_xenia_process *xenia;
-        gdox_dolphin_process *dolphin;
-    };
+    gdox_emulator_process *xemu;
+    gdox_xenia_process *xenia;
+    gdox_dolphin_process *dolphin;
     gdox_xenia_runtime_descriptor xenia_runtime;
     gdox_dolphin_runtime dolphin_runtime;
     gdox_xenia_storage xenia_storage;

@@ -14,9 +14,9 @@ HEADING = re.compile(
     r"^## (?P<version>[0-9]+(?:\.[0-9]+){2})(?P<unreleased> \(unreleased\))?$"
 )
 DOWNLOADS = (
-    "[windows](https://gdox.korze.org/download/windows/) / "
-    "[linux + steam deck](https://gdox.korze.org/download/linux/) / "
-    "[macos](https://gdox.korze.org/download/macos/)"
+    "[windows](https://signalspike.games/tools/gdox/#downloads) / "
+    "[linux + steam deck](https://signalspike.games/tools/gdox/#downloads) / "
+    "[macos](https://signalspike.games/tools/gdox/#downloads)"
 )
 
 

@@ -1,8 +1,10 @@
 #include "ui/presentation.hpp"
 #include "ui/gamepad_input_policy.h"
+#include "ui/window_frame.hpp"
 
 #include "app/background.h"
 #include "app/background_lifecycle.h"
+#include "app/drive_diagnostics.h"
 #if !defined(_WIN32)
 #include "app/termination.h"
 #endif
@@ -11,15 +13,15 @@
 #include "rlImGui.h"
 #include "imgui.h"
 
-#include <cstdlib>
-#include <cstring>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
 #include <thread>
 
 namespace {
 
-constexpr Color background = {14, 16, 18, 255};
 constexpr int desktop_width = 880;
 constexpr int desktop_height = 680;
 constexpr int desktop_min_width = 680;
@@ -96,13 +98,25 @@ bool initialize_window(bool deck)
         FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT;
 
     flags |= deck ? FLAG_WINDOW_UNDECORATED : FLAG_WINDOW_HIGHDPI;
+    flags |= gdox::ui::frame::window_flags(deck);
+    const ImVec2 frame = gdox::ui::frame::extent();
+    const int frame_width = static_cast<int>(frame.x);
+    const int frame_height = static_cast<int>(frame.y);
     SetConfigFlags(flags);
-    InitWindow(deck ? 1280 : desktop_width, deck ? 800 : desktop_height, "GDOX");
+    InitWindow(
+        deck ? 1280 : desktop_width + frame_width,
+        deck ? 800 : desktop_height + frame_height,
+        "GDOX"
+    );
     if (!IsWindowReady()) {
         return false;
     }
+    gdox::ui::frame::attach();
 
-    SetWindowMinSize(desktop_min_width, desktop_min_height);
+    SetWindowMinSize(
+        desktop_min_width + frame_width,
+        desktop_min_height + frame_height
+    );
     if (deck) {
         SetExitKey(KEY_NULL);
     }
@@ -123,9 +137,6 @@ void initialize_imgui(bool deck)
         return;
     }
 
-    ImGuiStyle &style = ImGui::GetStyle();
-    style.ScaleAllSizes(1.18F);
-    style.FontScaleMain = 1.20F;
     ImGui::SetNavCursorVisible(true);
 }
 
@@ -208,32 +219,27 @@ void import_dropped_files(gdox_app &app)
     UnloadDroppedFiles(dropped);
 }
 
-bool draw_frame(gdox_app &app, bool deck, bool closing = false)
+gdox::ui::request draw_frame(gdox_app &app, bool deck, bool closing = false)
 {
+    gdox::ui::frame::update();
     BeginDrawing();
-    ClearBackground(background);
+    /* The self-drawn frame has rounded corners: what lies outside them stays
+     * transparent. */
+    const ImVec4 fill = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
+    ClearBackground(
+        gdox::ui::frame::active()
+            ? BLANK : ColorFromNormalized({fill.x, fill.y, fill.z, 1.0F})
+    );
     rlImGuiBegin();
-    bool quit_requested = false;
+    gdox::ui::request request = gdox::ui::request::none;
     if (closing) {
-        const gdox_app_snapshot *snapshot = gdox_app_snapshot_get(&app);
-        ImGui::SetNextWindowPos(ImVec2(0.0F, 0.0F));
-        ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
-        ImGui::Begin("##closing", nullptr,
-            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings);
-        ImGui::TextUnformatted("Closing GDOX");
-        ImGui::Spacing();
-        ImGui::TextWrapped("%s", snapshot->drive);
-        ImGui::TextWrapped("%s", snapshot->notice);
-        if (snapshot->pending_cleanup_count != 0U) {
-            ImGui::TextWrapped("%s", snapshot->pending_cleanup_notice);
-        }
-        ImGui::End();
+        gdox::ui::draw_closing(*gdox_app_snapshot_get(&app));
     } else {
-        quit_requested = gdox::ui::draw_application(app, deck);
+        request = gdox::ui::draw_application(app, deck);
     }
     rlImGuiEnd();
     EndDrawing();
-    return quit_requested;
+    return request;
 }
 
 void close_desktop_window()
@@ -335,7 +341,8 @@ gdox_background_action poll_background_host(
 
 int run_application(bool start_hidden)
 {
-    gdox_app app{};
+    auto app_storage = std::make_unique<gdox_app>();
+    gdox_app &app = *app_storage;
     const bool deck = gaming_mode();
     gdox_app_instance *instance;
     gdox_app_background *background_host;
@@ -533,10 +540,19 @@ int run_application(bool start_hidden)
         }
         handle_page_navigation(deck, ui_state, app);
         import_dropped_files(app);
-        if (draw_frame(app, deck)) {
-            gdox_background_lifecycle_apply(
-                &lifecycle, GDOX_BACKGROUND_QUIT_REQUESTED
-            );
+        switch (draw_frame(app, deck)) {
+            case gdox::ui::request::quit:
+                gdox_background_lifecycle_apply(
+                    &lifecycle, GDOX_BACKGROUND_QUIT_REQUESTED
+                );
+                break;
+            case gdox::ui::request::close_window:
+                gdox_background_lifecycle_apply(
+                    &lifecycle, GDOX_BACKGROUND_WINDOW_CLOSED
+                );
+                break;
+            case gdox::ui::request::none:
+                break;
         }
     }
 
@@ -569,19 +585,31 @@ int print_version()
     return std::printf("GDOX %s\n", GDOX_VERSION) < 0 ? 1 : 0;
 }
 
-#if defined(_WIN32)
-bool command_line_requests_version(const char *command_line)
+int print_diagnostics()
 {
-    static constexpr char option[] = "--version";
+    char report[16384];
+    gdox_error error;
+
+    if (!gdox_drive_report_collect(report, sizeof(report), &error)) {
+        std::fprintf(stderr, "GDOX: %s\n", gdox_error_message(&error));
+        return 1;
+    }
+    return std::fputs(report, stdout) == EOF ? 1 : 0;
+}
+
+#if defined(_WIN32)
+bool command_line_matches_option(const char *command_line, const char *option)
+{
+    const std::size_t option_len = std::strlen(option);
     const char *cursor = command_line;
 
     while (*cursor == ' ' || *cursor == '\t') {
         ++cursor;
     }
-    if (std::strncmp(cursor, option, sizeof(option) - 1U) != 0) {
+    if (std::strncmp(cursor, option, option_len) != 0) {
         return false;
     }
-    cursor += sizeof(option) - 1U;
+    cursor += option_len;
     while (*cursor == ' ' || *cursor == '\t') {
         ++cursor;
     }
@@ -594,8 +622,11 @@ bool command_line_requests_version(const char *command_line)
 #if defined(_WIN32)
 extern "C" int WinMain(void *, void *, char *command_line, int)
 {
-    if (command_line_requests_version(command_line)) {
+    if (command_line_matches_option(command_line, "--version")) {
         return print_version();
+    }
+    if (command_line_matches_option(command_line, "--diag")) {
+        return print_diagnostics();
     }
     return run_application(
         gdox_background_command_line_requests_hidden(command_line)
@@ -607,6 +638,10 @@ int main(int argument_count, char **arguments)
     if (argument_count == 2
         && std::strcmp(arguments[1], "--version") == 0) {
         return print_version();
+    }
+    if (argument_count == 2
+        && std::strcmp(arguments[1], "--diag") == 0) {
+        return print_diagnostics();
     }
     return run_application(gdox_background_arguments_request_hidden(
         argument_count, arguments

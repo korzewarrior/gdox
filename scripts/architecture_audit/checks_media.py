@@ -212,6 +212,7 @@ def _check_mmc_clients(repository: Repository) -> list[str]:
         ("asus_nr09_source.c", "gdox_mmc_read_10"),
         ("gp08_source.c", "gdox_mmc_read_10"),
         ("mt1887_source.c", "gdox_mmc_read_12"),
+        ("ad7701h_source.c", "gdox_mmc_read_10"),
     ):
         source = repository.source(f"src/platform/{name}")
         for required in (
@@ -227,6 +228,11 @@ def _check_mmc_clients(repository: Repository) -> list[str]:
             source.text,
         ):
             failures.append(f"{name} duplicates shared MMC command construction")
+    gc_source = repository.source("src/platform/gp63_gamecube_source.c")
+    if "gdox_mmc_inquiry" not in gc_source.calls or re.search(
+        r"static\s+bool\s+inquiry\s*\(", gc_source.text
+    ):
+        failures.append("gp63_gamecube_source.c duplicates shared MMC INQUIRY")
     return failures
 
 

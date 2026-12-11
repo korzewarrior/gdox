@@ -459,12 +459,55 @@ if(GDOX_BUILD_OPTICAL)
         COMMAND gdox_runtime_media_tests
     )
 
+    add_executable(
+        gdox_drive_diagnostics_tests
+        tests/test_drive_diagnostics.c
+    )
+    target_include_directories(
+        gdox_drive_diagnostics_tests
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+    target_link_libraries(
+        gdox_drive_diagnostics_tests
+        PRIVATE gdox::runtime
+    )
+    gdox_enable_c_warnings(gdox_drive_diagnostics_tests)
+    add_test(
+        NAME runtime.drive_diagnostics
+        COMMAND gdox_drive_diagnostics_tests
+    )
+
     gdox_label_tests(
         runtime
         runtime.requests
         runtime.shutdown
         runtime.media
+        runtime.drive_diagnostics
     )
+
+    if(NOT WIN32)
+        add_executable(
+            gdox_remote_scsi_transport_tests
+            tests/test_remote_scsi_transport.c
+            src/platform/remote_scsi_transport.c
+            src/platform/scsi_transport.c
+            src/core/error.c
+        )
+        target_include_directories(
+            gdox_remote_scsi_transport_tests
+            PRIVATE include src
+        )
+        target_link_libraries(
+            gdox_remote_scsi_transport_tests
+            PRIVATE Threads::Threads
+        )
+        gdox_enable_c_warnings(gdox_remote_scsi_transport_tests)
+        add_test(
+            NAME optical.remote_scsi_transport
+            COMMAND gdox_remote_scsi_transport_tests
+        )
+        gdox_label_tests(optical optical.remote_scsi_transport)
+    endif()
 endif()
 
 if(GDOX_BUILD_OPTICAL AND GDOX_BUILD_GAMECUBE)
