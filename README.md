@@ -5,6 +5,7 @@ optical drives. No firmware flashing.
 
 [Download](https://signalspike.games/tools/gdox/#downloads) /
 [Drives](https://signalspike.games/tools/gdox/#drives) /
+[Drive Reporter](https://signalspike.games/tools/gdox/#diagnostics) /
 [User Guide](docs/USER_GUIDE.md) /
 [Discord](https://discord.signalspike.games)
 
@@ -28,8 +29,12 @@ Xbox discs can also be backed up as verified XISOs or full images.
 
 If your drive is not supported yet, open **Details** and click **Copy drive
 report** (or run `gdox --diag`), then share it on
-[Discord](https://discord.signalspike.games) or a GitHub issue. We can test
-new drives remotely over an opt-in invite code without shipping hardware.
+[Discord](https://discord.signalspike.games) or a GitHub issue.
+
+For a live test with a GDOX developer, download the standalone
+[Drive Reporter](https://signalspike.games/tools/gdox/#diagnostics) for
+Windows, Linux, or Steam Deck. Read the
+[testing instructions](docs/USER_GUIDE.md#drive-diagnostics) before connecting.
 
 ## Building
 

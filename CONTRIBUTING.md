@@ -6,8 +6,10 @@ Adding support for more optical drives is the main priority.
 
 Open **Details** in GDOX and click **Copy drive report** (or run `gdox --diag`),
 then share the JSON and a photo of the drive label on
-[Discord](https://discord.signalspike.games) or in a GitHub issue. For new
-chipsets, we can run an opt-in remote test session with a one-time invite code.
+[Discord](https://discord.signalspike.games) or in a GitHub issue. If a
+developer requests a live test, see the
+[Drive Reporter downloads](https://signalspike.games/tools/gdox/#diagnostics)
+and [testing instructions](docs/USER_GUIDE.md#drive-diagnostics).
 
 ## Drive adapters
 
