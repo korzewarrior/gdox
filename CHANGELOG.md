@@ -1,5 +1,9 @@
 # changes
 
+## 0.4.1
+
+- Expanded drive support. [Help us add your drive](https://signalspike.games/tools/gdox/#drives).
+
 ## 0.4.0
 
 - refresh the desktop interface with a Windows 7 Aero theme, custom translucent window frame on Windows and X11, 3D console game cases with cover art, and a classic dark theme option

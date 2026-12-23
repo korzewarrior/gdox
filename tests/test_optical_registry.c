@@ -70,6 +70,14 @@ static void run(void)
     GDOX_TEST_CHECK(presence.drive == GDOX_OPTICAL_DRIVE_NONE);
 
     memset(observations, 0, sizeof(observations));
+    observations[GDOX_USB_BOT_GP63_RF01] = (gdox_usb_bot_observation){true, true, true};
+    GDOX_TEST_CHECK(gdox_optical_select_presence(observations, &presence, &error));
+    GDOX_TEST_CHECK(presence.drive == GDOX_OPTICAL_DRIVE_GP63_RF01);
+    GDOX_TEST_CHECK(!gdox_optical_drive_can_eject(GDOX_OPTICAL_DRIVE_GP63_RF01));
+    GDOX_TEST_CHECK(strstr(gdox_optical_drive_name(GDOX_OPTICAL_DRIVE_GP63_RF01),
+        "GP63EX70 RF01 (experimental)") != NULL);
+
+    memset(observations, 0, sizeof(observations));
     observations[GDOX_USB_BOT_SP80] = (gdox_usb_bot_observation){
         true,
         true,

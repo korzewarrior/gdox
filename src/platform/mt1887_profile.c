@@ -17,6 +17,21 @@ static const gdox_mt1887_profile gp63 = {
     0U, {0U}, false, false, false, false,
 };
 
+/* RF01 playback has only been validated with XGD1. The GP65 capacity field
+ * was all zeroes on this unit and must never be written. */
+static const gdox_mt1887_profile gp63_rf01 = {
+    GDOX_USB_BOT_GP63_RF01,
+    GDOX_GP63_SCSI_VENDOR,
+    GDOX_GP63_SCSI_MODEL,
+    GDOX_GP63_RF01_SCSI_REVISION,
+    {0x8538U, 0x8539U, 0x853aU},
+    {0x8be2U, 0x8be3U, 0x8be4U},
+    true,
+    {0x8a37U, 0x8a38U, 0x8a39U},
+    {0U, 0U, 0U},
+    0U, {0U}, false, true, true, true,
+};
+
 static const gdox_mt1887_profile gp65 = {
     GDOX_USB_BOT_GP65,
     GDOX_GP65_SCSI_VENDOR,
@@ -82,6 +97,8 @@ const gdox_mt1887_profile *gdox_mt1887_profile_find(
 
     if (identity == GDOX_USB_BOT_GP63) {
         profile = &gp63;
+    } else if (identity == GDOX_USB_BOT_GP63_RF01) {
+        profile = &gp63_rf01;
     } else if (identity == GDOX_USB_BOT_GP65) {
         profile = &gp65;
     } else if (identity == GDOX_USB_BOT_SP80) {
@@ -107,6 +124,7 @@ uint32_t gdox_mt1887_max_read_blocks(
 )
 {
     if (profile != NULL && (profile->identity == GDOX_USB_BOT_SP80
+            || profile->identity == GDOX_USB_BOT_GP63_RF01
             || profile->identity == GDOX_SATA_ASUS_MT1862
             || profile->identity == GDOX_USB_BOT_GP57)) {
         return UINT32_C(32);

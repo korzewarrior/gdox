@@ -151,6 +151,16 @@ static void run(void)
     GDOX_TEST_CHECK(!gdox_usb_bot_recovery_identity(
         UINT16_C(0xffff), UINT16_C(0xffff), &recovery
     ));
+    {
+        gdox_usb_bot_observed_identity rf01 = observed_gp63();
+
+        GDOX_TEST_CHECK(!gdox_usb_bot_identity_matches(GDOX_USB_BOT_GP63_RF01, &rf01));
+        rf01.scsi_revision = "RF01";
+        GDOX_TEST_CHECK(gdox_usb_bot_identity_matches(GDOX_USB_BOT_GP63_RF01, &rf01));
+        GDOX_TEST_CHECK(!gdox_usb_bot_identity_matches(GDOX_USB_BOT_GP63, &rf01));
+        rf01.product_id++;
+        GDOX_TEST_CHECK(!gdox_usb_bot_identity_matches(GDOX_USB_BOT_GP63_RF01, &rf01));
+    }
     GDOX_TEST_CHECK(gp63->vendor_id == gp65->vendor_id);
     GDOX_TEST_CHECK(gp63->product_id == gp65->product_id);
     GDOX_TEST_CHECK(gp63->vendor_id == sp80->vendor_id);

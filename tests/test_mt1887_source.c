@@ -227,6 +227,9 @@ static uint8_t *fake_xdata(fake_mt1887 *fake, uint16_t address)
         return &fake->capacity[address - 0x8538U];
     }
     if (address >= 0x8a37U && address <= 0x8a39U) {
+        if (fake->gp63) {
+            return &fake->auxiliary[address - 0x8a37U];
+        }
         return &fake->capacity[address - 0x8a37U];
     }
     if (address >= 0x8be2U && address <= 0x8be4U) {
@@ -734,6 +737,15 @@ static fake_mt1887 fake_gp63_xgd1_stock(void)
     return fake;
 }
 
+static fake_mt1887 fake_gp63_rf01_stock(void)
+{
+    fake_mt1887 fake = fake_gp63_xgd1_stock();
+
+    memcpy(fake.revision, "RF01", 5U);
+    memset(fake.auxiliary, 0, sizeof(fake.auxiliary));
+    return fake;
+}
+
 static fake_mt1887 fake_sp80_xgd1_stock(void)
 {
     fake_mt1887 fake = fake_stock();
@@ -854,6 +866,98 @@ static bool test_sp80_xgd1_activation_and_restore(void)
             "SP80 capacity returns to stock")
         && check(memcmp(fake.geometry, stock_geometry, 3U) == 0,
             "SP80 geometry returns to stock");
+}
+
+static bool open_rf01(fake_mt1887 *fake, gdox_sector_source *source)
+{
+    gdox_error error;
+
+    return gdox_mt1887_source_open(fake_open, fake, GDOX_USB_BOT_GP63_RF01,
+        UINT16_C(0xffff), 0U, 0U, source, &error);
+}
+
+static bool test_gp63_rf01_rejects_xbox_360(void)
+{
+    fake_mt1887 discs[] = {fake_xgd2_wave2_stock(), fake_xgd3_stock()};
+    size_t i;
+
+    for (i = 0U; i < sizeof(discs) / sizeof(discs[0]); ++i) {
+        fake_mt1887 *fake = &discs[i];
+        gdox_sector_source source = {0};
+        gdox_error error;
+
+        memcpy(fake->revision, "RF01", 5U);
+        if (!check(!gdox_mt1887_source_open(fake_open, fake,
+                GDOX_USB_BOT_GP63_RF01, 0U, 0U, 0U, &source, &error),
+                "RF01 rejects an Xbox 360 disc")
+            || !check(fake->write_count == 0U && fake->read_command_count == 0U
+                    && fake->speed_request_count == 0U && fake->load_start_count == 0U,
+                "RF01 rejects the layout before activation or sector reads")
+            || !check(fake->close_count == 1U && !gdox_source_is_valid(&source),
+                "RF01 releases the transport after rejecting the disc")
+            || !check(error.code == GDOX_ERROR_INVALID_SOURCE
+                    && strstr(error.message, "original Xbox") != NULL,
+                "RF01 tells the user which disc to insert")) {
+            gdox_source_destroy(&source);
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool test_gp63_rf01_xgd1(void)
+{
+    fake_mt1887 fake = fake_gp63_rf01_stock();
+    gdox_sector_source source = {0};
+    gdox_error error;
+    uint8_t output[33U * GDOX_LOGICAL_SECTOR_BYTES];
+
+    if (!check(open_rf01(&fake, &source), "RF01 accepts the observed XGD1 layout")
+        || !check(fake.write_count == 6U && writes_begin_at(&fake, 0U, 0x8538U)
+                && writes_begin_at(&fake, 3U, 0x8be2U), "RF01 activation order")
+        || !check(fake.load_start_count == 0U && fake.speed_request_count == 0U,
+            "RF01 retains tray and speed settings")
+        || !check(gdox_source_read(&source, 0x30630U, 33U,
+                output, sizeof(output), &error), "RF01 reads through the source")
+        || !check(fake.read_count >= 2U && fake.read_blocks[fake.read_count - 2U] == 32U
+                && fake.read_blocks[fake.read_count - 1U] == 1U, "RF01 splits at 32")
+        || !check(gdox_source_close(&source, &error), "RF01 closes")
+        || !check(fake.write_count == 12U && writes_begin_at(&fake, 6U, 0x8be2U)
+                && writes_begin_at(&fake, 9U, 0x8538U), "RF01 inverse restore order")
+        || !check(memcmp(fake.capacity, stock_capacity, 3U) == 0
+                && memcmp(fake.geometry, stock_geometry, 3U) == 0, "RF01 restored")) {
+        gdox_source_destroy(&source);
+        return false;
+    }
+    fake = fake_gp63_xgd1_stock();
+    if (!check(!open_rf01(&fake, &source) && fake.write_count == 0U,
+            "RF02 cannot open as RF01")) {
+        return false;
+    }
+    fake = fake_gp63_rf01_stock();
+    fake.auxiliary[2] = 1U;
+    if (!check(!open_rf01(&fake, &source) && fake.write_count == 0U,
+            "RF01 rejects a changed auxiliary field")) {
+        return false;
+    }
+    fake = fake_gp63_rf01_stock();
+    fake.capacity[0] = live_capacity[0];
+    if (!check(!open_rf01(&fake, &source) && fake.write_count == 0U,
+            "RF01 refuses partial activation on entry")) {
+        return false;
+    }
+    fake = fake_gp63_rf01_stock();
+    fake.forced_block_size = 4096U;
+    if (!check(!open_rf01(&fake, &source) && fake.write_count == 0U,
+            "RF01 rejects unexpected media size")) {
+        return false;
+    }
+    fake = fake_gp63_rf01_stock();
+    fake.descriptor_valid = false;
+    return check(!open_rf01(&fake, &source) && fake.write_count == 12U
+            && memcmp(fake.capacity, stock_capacity, 3U) == 0
+            && memcmp(fake.geometry, stock_geometry, 3U) == 0,
+        "RF01 restores when the Xbox descriptor is invalid");
 }
 
 static bool test_gp63_read_batching(void)
@@ -2678,6 +2782,8 @@ int main(void)
         || !test_asus_mt1862_failures_restore()
         || !test_activation_and_restore()
         || !test_sp80_xgd1_activation_and_restore()
+        || !test_gp63_rf01_xgd1()
+        || !test_gp63_rf01_rejects_xbox_360()
         || !test_gp63_read_batching()
         || !test_read_batch_bisection()
         || !test_auxiliary_recovery()

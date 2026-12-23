@@ -21,6 +21,7 @@ and other drive diagnostics if the selected drive reports access unavailable.
 Confirm the identity on Details. A supported drive must report one complete
 profile:
 
+- `HL-DT-ST DVDRAM GP63EX70 RF01` and USB `0e8d:1887` (experimental, original Xbox only)
 - `HL-DT-ST DVDRAM GP63EX70 RF02` and USB `0e8d:1887`;
 - `HL-DT-ST DVDRAM GP65NB60 PB00` and USB `0e8d:1887`;
 - `HL-DT-ST DVDRAM SP80NB80 RF02` and USB `0e8d:1887`;
@@ -29,6 +30,11 @@ profile:
 - `ASUS DRW-24D5MT 2.00` on Windows native SATA (experimental, XGD2 Wave 2);
 - `HL-DT-ST DVDRAM GP57EB40 PB00` and USB `0e8d:1887` on Windows
   (experimental, XGD2 Wave 2).
+
+For a GP63EX70 with RF01 firmware, close the tray by hand and insert an
+original Xbox disc. If playback was interrupted and GDOX reports an
+incomplete drive layout, close GDOX, disconnect USB power, reconnect the
+drive and try again. See [RF01 playback tests](GP63_RF01.md).
 
 A similar retail name, firmware revision, or internal mechanism is not enough.
 `GP65NB60 PB01` is not supported. The GP65, SP80, GP08, and ASUS adapters also

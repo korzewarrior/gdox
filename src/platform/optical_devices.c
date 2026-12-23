@@ -214,6 +214,10 @@ static bool open_selected_media(
         }
         return true;
     }
+    if (device->drive == GDOX_OPTICAL_DRIVE_GP63_RF01) {
+        return gdox_mt1887_source_open(open_selected_transport, device,
+            identity, 0U, read_retries, ready_timeout_ms, source, error);
+    }
     if (device->drive == GDOX_OPTICAL_DRIVE_GP65
         || device->drive == GDOX_OPTICAL_DRIVE_SP80) {
         return gdox_mt1887_source_open(open_selected_transport, device,
