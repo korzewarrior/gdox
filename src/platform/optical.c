@@ -141,6 +141,17 @@ static const gdox_optical_driver drivers[] = {
         NULL,
         GDOX_OPTICAL_EJECT_REQUEST_RELEASE_FOR_MANUAL_EJECT,
     },
+    {
+        GDOX_OPTICAL_DRIVE_GP63_RF01,
+        GDOX_USB_BOT_GP63_RF01,
+        GDOX_GP63_SCSI_VENDOR " " GDOX_GP63_SCSI_MODEL " "
+            GDOX_GP63_RF01_SCSI_REVISION " (experimental)",
+        gdox_optical_open_gp63_rf01,
+        NULL,
+        UINT32_C(32),
+        NULL,
+        GDOX_OPTICAL_EJECT_REQUEST_RELEASE_FOR_MANUAL_EJECT,
+    },
 };
 
 _Static_assert(

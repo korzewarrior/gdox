@@ -69,6 +69,14 @@ static const gdox_usb_bot_identity_spec identities[] = {
         GDOX_AD7701H_SCSI_MODEL,
         GDOX_AD7701H_SCSI_REVISION,
     },
+    {
+        GDOX_USB_BOT_GP63_RF01,
+        GDOX_GP63_USB_VENDOR_ID,
+        GDOX_GP63_USB_PRODUCT_ID,
+        GDOX_GP63_SCSI_VENDOR,
+        GDOX_GP63_SCSI_MODEL,
+        GDOX_GP63_RF01_SCSI_REVISION,
+    },
 };
 
 _Static_assert(

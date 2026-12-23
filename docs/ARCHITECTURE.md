@@ -250,8 +250,8 @@ Playback process polling runs before either drive probe.
 - IOKit/Disk Arbitration/SCSI transport on macOS;
 - optional operator-side remote SCSI transport (`remote_scsi_transport.c`,
   enabled via `GDOX_BUILD_REMOTE_OPERATOR=ON`) talking to `tools/remote/`;
-- exact-identity optical adapters across eight drive profiles (`MT1887`
-  GP63/GP65/SP80/GP57/ASUS MT1862, `GP08/PL-2507`, `ASUS A202/NR09`,
+- exact-identity optical adapters across nine drive profiles (`MT1887`
+  GP63 RF02 and RF01, GP65, SP80, GP57, ASUS MT1862, `GP08/PL-2507`, `ASUS A202/NR09`,
   `HP AD-7701H`, and `GP63` Linux SG_IO for GameCube/Wii).
 
 The MT1887 mechanism accepts a transport opener and a requested speed from its

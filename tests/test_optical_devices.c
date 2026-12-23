@@ -198,6 +198,7 @@ LEGACY_OPEN(gdox_optical_open_gp63)
 LEGACY_OPEN(gdox_optical_open_gp65)
 LEGACY_OPEN(gdox_optical_open_gp08)
 LEGACY_OPEN(gdox_optical_open_sp80)
+LEGACY_OPEN(gdox_optical_open_gp63_rf01)
 LEGACY_OPEN(gdox_optical_open_asus_nr09)
 LEGACY_OPEN(gdox_optical_open_asus_mt1862)
 LEGACY_OPEN(gdox_optical_open_gp57)
@@ -289,10 +290,12 @@ static void test_open_routing(void)
 {
     const gdox_optical_drive drives[] = {GDOX_OPTICAL_DRIVE_GP63, GDOX_OPTICAL_DRIVE_GP65,
         GDOX_OPTICAL_DRIVE_GP08, GDOX_OPTICAL_DRIVE_ASUS_NR09, GDOX_OPTICAL_DRIVE_SP80,
-        GDOX_OPTICAL_DRIVE_ASUS_MT1862, GDOX_OPTICAL_DRIVE_GP57, GDOX_OPTICAL_DRIVE_AD7701H};
+        GDOX_OPTICAL_DRIVE_ASUS_MT1862, GDOX_OPTICAL_DRIVE_GP57, GDOX_OPTICAL_DRIVE_AD7701H,
+        GDOX_OPTICAL_DRIVE_GP63_RF01};
     const gdox_usb_bot_identity identities[] = {GDOX_USB_BOT_GP63, GDOX_USB_BOT_GP65,
         GDOX_USB_BOT_GP08, GDOX_USB_BOT_ASUS_NR09, GDOX_USB_BOT_SP80,
-        GDOX_SATA_ASUS_MT1862, GDOX_USB_BOT_GP57, GDOX_USB_BOT_AD7701H};
+        GDOX_SATA_ASUS_MT1862, GDOX_USB_BOT_GP57, GDOX_USB_BOT_AD7701H,
+        GDOX_USB_BOT_GP63_RF01};
     for (size_t index = 0U; index < sizeof(drives) / sizeof(drives[0]); ++index) {
         gdox_optical_device device = selected_device(drives[index]);
         gdox_sector_source source = {0};
@@ -311,6 +314,10 @@ static void test_open_routing(void)
         if (index == 5U || index == 6U) check(routed_speed == 0U && info.sequential_read_blocks == 32U
             && info.game_partition_lba == GDOX_XGD2_GAME_PARTITION_LBA,
             "experimental profiles retain speed and use bounded XGD2 reads");
+        if (device.drive == GDOX_OPTICAL_DRIVE_GP63_RF01) {
+            check(routed_speed == 0U && info.sequential_read_blocks == 32U,
+                "RF01 retains speed and uses bounded XGD1 reads");
+        }
         check(gdox_source_close(&source, &error), "opened device retains close ownership");
     }
     for (unsigned int media = 0U; media < 2U; ++media) {
@@ -374,7 +381,7 @@ static void test_connection_and_eject_routing(void)
         && routed_identity == GDOX_USB_BOT_GP57 && strcmp(routed_id, device.id) == 0,
         "connection check targets selected physical instance");
     for (gdox_optical_drive drive = GDOX_OPTICAL_DRIVE_GP63;
-         drive <= GDOX_OPTICAL_DRIVE_AD7701H; ++drive) {
+         drive <= GDOX_OPTICAL_DRIVE_GP63_RF01; ++drive) {
         const bool automatic = drive == GDOX_OPTICAL_DRIVE_GP63
             || drive == GDOX_OPTICAL_DRIVE_GP65 || drive == GDOX_OPTICAL_DRIVE_GP08;
         const unsigned int calls = backend_calls;
