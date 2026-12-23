@@ -1,10 +1,11 @@
 # GDOX
 
-Play original Xbox, Xbox 360, GameCube, and Wii discs directly from standard
-optical drives. No firmware flashing.
+Play console games straight from the disc on your computer. No firmware flashing.
 
 [Download](https://signalspike.games/tools/gdox/#downloads) /
-[Drives](https://signalspike.games/tools/gdox/#drives) /
+[Drive not working?](#help-us-add-your-drive) /
+[Compatibility](docs/STATUS.md) /
+[Drive Reporter](https://signalspike.games/tools/gdox/#diagnostics) /
 [User Guide](docs/USER_GUIDE.md) /
 [Discord](https://discord.signalspike.games)
 
@@ -17,19 +18,18 @@ optical drives. No firmware flashing.
 
 ## How it works
 
-Put a retail disc into a supported USB or SATA optical drive and press Play.
-GDOX streams directly to bundled xemu, Xenia, or Dolphin using temporary memory
-state and restores your drive on close or eject.
+Insert a game disc in your optical drive and press **Play**. GDOX opens the
+right emulator and reads the game directly from the disc.
 
-Saves stay in your user folder while disc data stays temporary. Owned Original
-Xbox discs can also be backed up as verified XISOs or full images.
+Your saves stay in your user folder across updates.
 
-## Add your drive
+## Help us add your drive
 
-If your drive is not supported yet, open **Details** and click **Copy drive
-report** (or run `gdox --diag`), then share it on
-[Discord](https://discord.signalspike.games) or a GitHub issue. We can test
-new drives remotely over an opt-in invite code without shipping hardware.
+We’re working toward support for every drive. If a disc won’t play, open
+**Details → Copy drive report** or run `gdox --diag`. Paste the report on
+[Discord](https://discord.signalspike.games) or in a
+[GitHub issue](https://github.com/korzewarrior/gdox/issues/new)
+with the game title and what happened.
 
 ## Building
 

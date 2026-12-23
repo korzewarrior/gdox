@@ -2,9 +2,7 @@
 
 ## 0.4.1
 
-- Add experimental original Xbox disc playback for the LG GP63EX70 with RF01 firmware and USB ID `0e8d:1887`. Check **Details** for the firmware revision and close the tray by hand.
-- Verify the disc layout and drive settings before playback, then restore the original settings on close. RF01 accepts original Xbox discs (XGD1) only. RF02 support is unchanged.
-- Verify *Call of Duty: Finest Hour* through the Windows Drive Reporter and local xemu. The final test reached the first mission, confirmed movement and pause controls, and completed all 9,238 emulator reads. [Test details and limits](https://github.com/korzewarrior/gdox/blob/v0.4.1/docs/GP63_RF01.md)
+- Expanded drive support. [Help us add your drive](https://signalspike.games/tools/gdox/#drives).
 
 ## 0.4.0
 

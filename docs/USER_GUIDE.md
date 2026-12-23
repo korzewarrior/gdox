@@ -259,6 +259,27 @@ no usernames, hostnames, serial numbers, or local file paths. Share that report
 on Discord (`https://discord.signalspike.games`) or GitHub when requesting
 support for a new drive.
 
+### Live testing with Drive Reporter
+
+For a scheduled test with a GDOX developer, download the standalone
+[Drive Reporter](https://signalspike.games/tools/gdox/#diagnostics). Its
+**Analyze** mode creates a local report without connecting to a developer.
+**Testing** lets the developer send commands to the optical drive and read
+disc sectors. Linux testing is read-only. On Windows, commands can also
+change drive settings or firmware. Only start a session with a developer
+you trust.
+
+Close GDOX and other disc apps, connect the drive you want to test and
+insert the disc. Leave Drive Reporter open during the session.
+
+- **Windows** — Open the EXE, select **Testing**, then **Start**. Choose
+  **Stop** to disconnect.
+- **Linux and Steam Deck** — In Desktop Mode, mark the AppImage executable
+  in Properties and open it. Select **2** for **Testing**. Press **Ctrl+C**
+  to disconnect. A tar archive is also available.
+
+Close Drive Reporter before using the drive in GDOX again.
+
 ## User data
 
 Preferences, imported firmware, managed xemu configuration, EEPROM, and
