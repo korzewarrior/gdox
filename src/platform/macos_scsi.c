@@ -38,6 +38,7 @@ typedef enum {
     kGdoxMacDriveGp08,
     kGdoxMacDriveAsusNr09,
     kGdoxMacDriveSp80,
+    kGdoxMacDriveGp63Rf01,
 } GdoxMacDriveIdentity;
 
 enum {
@@ -140,6 +141,9 @@ static GdoxMacDriveIdentity requested_identity(
     if (requested == GDOX_USB_BOT_GP63) {
         return kGdoxMacDriveGp63;
     }
+    if (requested == GDOX_USB_BOT_GP63_RF01) {
+        return kGdoxMacDriveGp63Rf01;
+    }
     if (requested == GDOX_USB_BOT_GP65) {
         return kGdoxMacDriveGp65;
     }
@@ -161,6 +165,10 @@ static int usb_identity(
 {
     if (identity == kGdoxMacDriveGp63) {
         *output = GDOX_USB_BOT_GP63;
+        return 1;
+    }
+    if (identity == kGdoxMacDriveGp63Rf01) {
+        *output = GDOX_USB_BOT_GP63_RF01;
         return 1;
     }
     if (identity == kGdoxMacDriveGp65) {

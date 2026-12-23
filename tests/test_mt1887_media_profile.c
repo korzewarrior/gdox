@@ -50,6 +50,10 @@ static void run(void)
         GDOX_GP63_SCSI_MODEL,
         GDOX_GP63_SCSI_REVISION
     );
+    const gdox_mt1887_profile *rf01 = gdox_mt1887_profile_find(
+        GDOX_USB_BOT_GP63_RF01, GDOX_GP63_SCSI_VENDOR,
+        GDOX_GP63_SCSI_MODEL, "RF01"
+    );
     const gdox_mt1887_profile *gp65 = gdox_mt1887_profile_find(
         GDOX_USB_BOT_GP65,
         GDOX_GP65_SCSI_VENDOR,
@@ -73,6 +77,10 @@ static void run(void)
     gdox_mt1887_state state;
     uint8_t descriptor[GDOX_LOGICAL_SECTOR_BYTES] = {0};
 
+    GDOX_TEST_CHECK(rf01 != NULL);
+    if (rf01 == NULL) {
+        return;
+    }
     GDOX_TEST_CHECK(gp63 != NULL);
     GDOX_TEST_CHECK(gp65 != NULL);
     GDOX_TEST_CHECK(sp80 != NULL);
@@ -190,6 +198,11 @@ static void run(void)
     GDOX_TEST_CHECK(gdox_mt1887_media_profile_supports_hardware(xgd3, gp63));
     GDOX_TEST_CHECK(!gdox_mt1887_media_profile_supports_hardware(xgd3, gp65));
     GDOX_TEST_CHECK(!gdox_mt1887_media_profile_supports_hardware(xgd3, sp80));
+
+    GDOX_TEST_CHECK(gdox_mt1887_media_profile_supports_hardware(xgd1, rf01));
+    GDOX_TEST_CHECK(!gdox_mt1887_media_profile_supports_hardware(xgd2_wave1, rf01));
+    GDOX_TEST_CHECK(!gdox_mt1887_media_profile_supports_hardware(xgd2_wave2, rf01));
+    GDOX_TEST_CHECK(!gdox_mt1887_media_profile_supports_hardware(xgd3, rf01));
 
     state = make_state(xgd1, sp80, false);
     GDOX_TEST_CHECK(gdox_mt1887_media_state_classify(xgd1, sp80, &state)

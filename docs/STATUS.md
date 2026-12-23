@@ -44,12 +44,13 @@ runtime and managed-storage transition pass the equivalent save-boundary tests.
 
 ## drive profiles
 
-the physical adapters recognize eight exact profiles. SP80, GP57EB40, HP
-AD-7701H, and the native SATA ASUS DRW-24D5MT remain experimental:
+The physical adapters recognize nine exact profiles. GP63EX70 RF01, SP80,
+GP57EB40, HP AD-7701H and the native SATA ASUS DRW-24D5MT remain experimental.
 
 | identity | current validation |
 |---|---|
 | `HL-DT-ST DVDRAM GP63EX70 RF02`, USB `0e8d:1887` | live play validated |
+| `HL-DT-ST DVDRAM GP63EX70 RF01`, USB `0e8d:1887` | Call of Duty: Finest Hour (XGD1) played in xemu through the Windows diagnostic connection. Activation and restoration verified. See [RF01 evidence](GP63_RF01.md). |
 | `HL-DT-ST DVDRAM GP65NB60 PB00`, USB `0e8d:1887` | live play and restoration validated on windows 11 with the stock driver |
 | `HL-DT-ST DVDRAM SP80NB80 RF02`, USB `0e8d:1887` | exact identity and GP63-layout XGD1 stock registers confirmed remotely on Ubuntu; live activation, play, and restoration remain to be physically validated; see `SP80_RF02.md` |
 | `HL-DT-ST DVDRAM GP08NU10 JE01`, Prolific PL-2507 USB `152e:2507` | find, volatile activation, and xbox-sector read confirmed externally |

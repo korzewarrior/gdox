@@ -1391,6 +1391,16 @@ static bool open_discovered_gp65(
     );
 }
 
+static bool open_discovered_gp63_rf01(
+    void *context,
+    gdox_scsi_transport *transport,
+    gdox_error *error
+)
+{
+    (void)context;
+    return gdox_usb_bot_open(GDOX_USB_BOT_GP63_RF01, transport, error);
+}
+
 static bool open_discovered_sp80(
     void *context,
     gdox_scsi_transport *transport,
@@ -1586,13 +1596,14 @@ static bool read_and_validate_physical_media(
         || !gdox_mt1887_media_stock_geometry_matches(
             physical_media, pfi + 17U
         )) {
-        gdox_error_set(
-            error,
-            GDOX_ERROR_INVALID_SOURCE,
-            detect_media
-                ? "disc physical format does not match one validated GP63 XGD profile"
-                : "disc does not have the selected media profile's physical format"
-        );
+        const char *message = detect_media
+            ? "disc physical format does not match one validated GP63 XGD profile"
+            : "disc does not have the selected media profile's physical format";
+
+        if (context->profile->identity == GDOX_USB_BOT_GP63_RF01) {
+            message = "For GP63EX70 RF01, insert an original Xbox game disc (XGD1).";
+        }
+        gdox_error_set(error, GDOX_ERROR_INVALID_SOURCE, message);
         return false;
     }
     context->media = physical_media;
@@ -1643,6 +1654,23 @@ static bool normalize_stock_state(
     gdox_error *error
 )
 {
+    if (context->profile->identity == GDOX_USB_BOT_GP63_RF01) {
+        gdox_mt1887_state state;
+
+        /* RF01 has no validated recovery path for inherited partial state. */
+        if (!read_state(&context->transport, context->profile,
+                &context->abort, &state, 0U, error)) {
+            return false;
+        }
+        if (gdox_mt1887_media_state_classify(
+                context->media, context->profile, &state
+            ) != GDOX_MT1887_MEDIA_STATE_STOCK) {
+            gdox_error_set(error, GDOX_ERROR_INVALID_SOURCE,
+                "GP63 RF01 requires the complete stock XGD1 layout");
+            return false;
+        }
+        return true;
+    }
     return recover_known_partial(
         &context->transport,
         context->profile,
@@ -1835,6 +1863,7 @@ static bool mt1887_source_open_for_media(
         || (expected_identity != GDOX_USB_BOT_GP63
             && expected_identity != GDOX_USB_BOT_GP65
             && expected_identity != GDOX_USB_BOT_SP80
+            && expected_identity != GDOX_USB_BOT_GP63_RF01
             && expected_identity != GDOX_USB_BOT_GP57
             && expected_identity != GDOX_SATA_ASUS_MT1862)
         || (detect_media && expected_identity != GDOX_USB_BOT_GP63
@@ -2127,6 +2156,17 @@ bool gdox_optical_open_gp65(
         source,
         error
     );
+}
+
+bool gdox_optical_open_gp63_rf01(
+    uint8_t read_retries,
+    uint32_t ready_timeout_ms,
+    gdox_sector_source *source,
+    gdox_error *error
+)
+{
+    return gdox_mt1887_source_open(open_discovered_gp63_rf01, NULL,
+        GDOX_USB_BOT_GP63_RF01, 0U, read_retries, ready_timeout_ms, source, error);
 }
 
 bool gdox_optical_open_sp80(
